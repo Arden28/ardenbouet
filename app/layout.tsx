@@ -20,7 +20,7 @@ const serif = Source_Serif_4({
   display: "swap",
 });
 
-const BASE_URL = "https://ardenbouet.me";
+const BASE_URL = "https://arden-bouet.me";
 
 export const metadata: Metadata = {
   metadataBase: new URL(BASE_URL),

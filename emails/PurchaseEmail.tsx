@@ -34,7 +34,7 @@ export default function PurchaseEmail({
   paymentRef,
   isService,
   downloadToken,
-  siteUrl = 'https://ardenbouet.me',
+  siteUrl = 'https://arden-bouet.me',
 }: PurchaseEmailProps) {
   const downloadUrl = downloadToken ? `${siteUrl}/download/${downloadToken}` : null;
   const subject     = isService

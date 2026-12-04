@@ -23,7 +23,7 @@ export function lhref(path: string, locale: Locale = getLocale()) {
 
 /** Metadata `alternates` with hreflang links for the current (or given) path. */
 export function alternates(path: string = getPathname(), canonicalLocale: Locale = getLocale()) {
-  const site = (process.env.NEXT_PUBLIC_SITE_URL || 'https://ardenbouet.me').replace(/\/$/, '');
+  const site = (process.env.NEXT_PUBLIC_SITE_URL || 'https://arden-bouet.me').replace(/\/$/, '');
   const languages: Record<string, string> = {};
   for (const l of LOCALES) languages[l] = site + localizeHref(path, l);
   languages['x-default'] = site + localizeHref(path, 'en');

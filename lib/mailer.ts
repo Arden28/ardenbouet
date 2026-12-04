@@ -7,7 +7,7 @@ const MAILGUN_FROM   = process.env.MAILGUN_FROM
   ?? `Arden BOUET <noreply@${MAILGUN_DOMAIN}>`;
 const MAILGUN_BASE   = process.env.MAILGUN_BASE_URL ?? 'https://api.mailgun.net';
 
-export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://ardenbouet.me').replace(/\/$/, '');
+export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://arden-bouet.me').replace(/\/$/, '');
 
 /** Generic Mailgun send. Returns false (and logs) when Mailgun isn't configured. */
 export async function sendMail(opts: {

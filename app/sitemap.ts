@@ -1,7 +1,7 @@
 import { MetadataRoute } from 'next'
 import { prisma } from '@/lib/prisma'
 
-const BASE_URL = 'https://ardenbouet.me'
+const BASE_URL = 'https://arden-bouet.me'
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // 1. Static core pages

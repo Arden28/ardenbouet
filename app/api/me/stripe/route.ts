@@ -60,7 +60,7 @@ export async function POST(req: Request) {
       email: ctx.reader.email ?? undefined,
       business_type: 'individual',
       capabilities: { card_payments: { requested: true }, transfers: { requested: true } },
-      business_profile: { product_description: 'Writing published on ardenbouet.me', url: `${SITE_URL}/blog` },
+      business_profile: { product_description: 'Writing published on arden-bouet.me', url: `${SITE_URL}/blog` },
       metadata: { readerId: ctx.reader.id },
     });
     accountId = account.id;
