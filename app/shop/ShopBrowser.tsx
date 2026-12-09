@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Search, Layers, Package, FileText, Wrench, ArrowRight, CalendarDays } from 'lucide-react';
 import { useSite } from '@/components/site/SiteProviders';
-import { CURRENCIES, formatPrice, LS_KEY, type CurrencyCode } from '@/lib/currency';
+import { CURRENCIES, formatPrice, homeCurrency, LS_KEY, type CurrencyCode } from '@/lib/currency';
 import type { UiKey } from '@/lib/i18n/ui';
 
 export type ShopCard = {
@@ -27,7 +27,9 @@ export function ShopBrowser({ products }: { products: ShopCard[] }) {
   const [cat, setCat] = useState<'all' | ShopCard['category']>('all');
   const [q, setQ] = useState('');
   const [currency, setCurrency] = useCurrency();
-  const price = (p: ShopCard) => (currency && p.price ? formatPrice(p.price, p.currency, currency) : p.priceLabel || (p.price ? formatPrice(p.price, p.currency, 'USD') : ''));
+  // A price label wins until the visitor picks a currency; a product without a price is free.
+  const price = (p: ShopCard) => (!p.price ? p.priceLabel || ui('shop.free')
+    : currency ? formatPrice(p.price, p.currency, currency) : p.priceLabel || formatPrice(p.price, p.currency, homeCurrency(p.currency)));
 
   const goods = products.filter(p => p.category !== 'service');
   const services = products.filter(p => p.category === 'service');

@@ -12,7 +12,7 @@ import { Elements, CardElement, useStripe, useElements } from '@stripe/react-str
 import { PayPalScriptProvider, PayPalButtons } from '@paypal/react-paypal-js';
 import type { DiscountCode } from '@/app/admin/types';
 import type { PublicProduct as ShopProduct } from '@/lib/publicContent';
-import { formatPrice, CURRENCIES, LS_KEY, type CurrencyCode } from '@/lib/currency';
+import { convert, formatPrice, homeCurrency, paypalCurrency, CURRENCIES, LS_KEY, type CurrencyCode } from '@/lib/currency';
 import { useSite } from '@/components/site/SiteProviders';
 import type { UiKey, UiT } from '@/lib/i18n/ui';
 import { OWNER } from '@/lib/site';
@@ -28,6 +28,21 @@ function getStripe() {
   if (!_stripePromise) _stripePromise = loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY ?? '');
   return _stripePromise;
 }
+
+/** POSTs JSON and returns the parsed body; throws the server's message (or a generic one) on failure. */
+async function postJson<T = Record<string, unknown>>(url: string, body: unknown, fallback: string): Promise<{ status: number; data: T }> {
+  let res: Response;
+  try {
+    res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  } catch {
+    throw new Error(fallback);
+  }
+  const data = await res.json().catch(() => ({})) as T & { error?: string };
+  if (!res.ok && res.status !== 202) throw new Error(data?.error || fallback);
+  return { status: res.status, data };
+}
+
+const fmtLocal = (amount: number, currency: string) => `${currency} ${Math.ceil(amount).toLocaleString()}`;
 
 const isDark = () => typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
 
@@ -98,6 +113,8 @@ function StripeCardForm({ product, name, email, finalPrice, code, display, ui, o
   const elements = useElements();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // One PaymentIntent per buyer + code: a declined card is retried on the same intent, not a new order.
+  const intentRef = useRef<{ key: string; secret: string } | null>(null);
   const dark = isDark();
 
   const handlePay = async () => {
@@ -105,18 +122,22 @@ function StripeCardForm({ product, name, email, finalPrice, code, display, ui, o
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch('/api/checkout/stripe', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ productId: product.id, code, customerName: name, customerEmail: email }),
-      });
-      const { clientSecret, error: serverErr } = await res.json();
-      if (serverErr) throw new Error(serverErr);
-      const { error: stripeErr, paymentIntent } = await stripe.confirmCardPayment(clientSecret, {
+      const key = `${code ?? ''}|${name}|${email}`;
+      if (intentRef.current?.key !== key) {
+        const { data } = await postJson<{ clientSecret?: string }>('/api/checkout/stripe', { productId: product.id, code, customerName: name, customerEmail: email }, ui('co.failed'));
+        if (!data.clientSecret) throw new Error(ui('co.failed'));
+        intentRef.current = { key, secret: data.clientSecret };
+      }
+      const { error: stripeErr, paymentIntent } = await stripe.confirmCardPayment(intentRef.current.secret, {
         payment_method: { card: elements.getElement(CardElement)!, billing_details: { name, email } },
       });
-      if (stripeErr) throw new Error(stripeErr.message);
-      if (paymentIntent?.status === 'succeeded') onSuccess(`stripe_${paymentIntent.id}`);
+      if (stripeErr) {
+        if (stripeErr.payment_intent?.status === 'succeeded') { onSuccess(`stripe_${stripeErr.payment_intent.id}`); return; }
+        throw new Error(stripeErr.message);
+      }
+      // "processing" settles shortly: the confirmation page waits for it (and the webhook emails the receipt).
+      if (paymentIntent && (paymentIntent.status === 'succeeded' || paymentIntent.status === 'processing')) onSuccess(`stripe_${paymentIntent.id}`);
+      else throw new Error(ui('co.failed'));
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : ui('co.failed'));
     } finally {
@@ -144,12 +165,8 @@ function StripeCardForm({ product, name, email, finalPrice, code, display, ui, o
 }
 
 // ─── Paystack ──────────────────────────────────────────────────────────────────
-const PAYSTACK_CURRENCY = process.env.NEXT_PUBLIC_PAYSTACK_CURRENCY ?? 'KES';
-const PAYSTACK_RATES: Record<string, number> = {
-  NGN: Number(process.env.NEXT_PUBLIC_PAYSTACK_USD_TO_NGN) || 1600,
-  KES: Number(process.env.NEXT_PUBLIC_MPESA_USD_TO_KES) || 130,
-};
-const PAYSTACK_SYMBOLS: Record<string, string> = { NGN: '₦', KES: 'KSh', GHS: '₵', ZAR: 'R' };
+// Preview only: the server prices the charge (/api/checkout/paystack/init) with the same rate table.
+const PAYSTACK_CURRENCY = (process.env.NEXT_PUBLIC_PAYSTACK_CURRENCY || 'KES').trim().toUpperCase();
 
 type PaystackPopType = { setup: (o: object) => { openIframe: () => void } };
 
@@ -171,9 +188,7 @@ function PaystackForm({ product, name, email, finalPrice, code, display, ui, onS
   const [loading, setLoading] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const rate = PAYSTACK_RATES[PAYSTACK_CURRENCY] ?? 1;
-  const symbol = PAYSTACK_SYMBOLS[PAYSTACK_CURRENCY] ?? PAYSTACK_CURRENCY;
-  const amountLocal = Math.round(finalPrice * rate);
+  const preview = Math.ceil(convert(finalPrice, product.currency, PAYSTACK_CURRENCY));
 
   const handlePay = async () => {
     setLoading(true);
@@ -181,30 +196,29 @@ function PaystackForm({ product, name, email, finalPrice, code, display, ui, onS
     const pop = await waitForPaystack();
     if (!pop) { setLoading(false); setError(ui('co.paystack.unavailable')); return; }
 
-    const ref = `arden_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     const fail = (reference: string) => { setVerifying(false); setLoading(false); setError(ui('co.pending', { ref: reference })); };
 
-    // Paystack can lag behind its own callback — retry verification with backoff.
+    // Paystack can lag behind its own callback: retry verification with backoff (the webhook also settles it).
     const verifyWithRetry = (reference: string, attempt = 0): void => {
-      const retry = () => (attempt < 2 ? setTimeout(() => verifyWithRetry(reference, attempt + 1), 1200 * (attempt + 1)) : fail(reference));
-      fetch('/api/checkout/paystack/verify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ reference, productId: product.id, code, customerName: name, customerEmail: email }),
-      })
-        .then(r => r.json())
-        .then(data => {
+      const retry = () => (attempt < 4 ? setTimeout(() => verifyWithRetry(reference, attempt + 1), 1500 * (attempt + 1)) : fail(reference));
+      postJson<{ ok?: boolean }>('/api/checkout/paystack/verify', { reference }, ui('co.failed'))
+        .then(({ data }) => {
           if (data.ok) { setVerifying(false); setLoading(false); onSuccess(`paystack_${reference}`); } else retry();
         })
         .catch(retry);
     };
 
     try {
+      // The server prices the order and issues the reference before the popup opens.
+      const { data: order } = await postJson<{ reference?: string; amount?: number; currency?: string }>(
+        '/api/checkout/paystack/init', { productId: product.id, code, customerName: name, customerEmail: email }, ui('co.failed'));
+      if (!order.reference || !order.amount || !order.currency) throw new Error(ui('co.failed'));
+      const { reference } = order;
       pop.setup({
         key: process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY,
-        email, amount: amountLocal * 100, currency: PAYSTACK_CURRENCY, ref,
+        email, amount: order.amount * 100, currency: order.currency, ref: reference,
         metadata: { productId: product.id, productTitle: product.title, customerName: name },
-        callback: (response: { reference: string }) => { setVerifying(true); verifyWithRetry(response.reference); },
+        callback: () => { setVerifying(true); verifyWithRetry(reference); },
         onClose: () => { setLoading(false); setVerifying(false); },
       }).openIframe();
     } catch (e: unknown) {
@@ -216,7 +230,7 @@ function PaystackForm({ product, name, email, finalPrice, code, display, ui, onS
   return (
     <div>
       <ChargeNote>
-        {ui('co.charged', { amount: `${symbol} ${amountLocal.toLocaleString()}` })}{' '}
+        {ui('co.charged', { amount: fmtLocal(preview, PAYSTACK_CURRENCY) })}{' '}
         <span className="text-[#9b9b9b]">({ui('co.approx', { amount: formatPrice(finalPrice, product.currency, display) })})</span>
       </ChargeNote>
       {error && <ErrorNote msg={error} />}
@@ -234,26 +248,28 @@ function MpesaForm({ product, name, email, finalPrice, code, display, ui, onSucc
   const [waiting, setWaiting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const rate = Number(process.env.NEXT_PUBLIC_MPESA_USD_TO_KES) || 130;
-  const amountKes = Math.ceil(finalPrice * rate);
+  const amountKes = Math.ceil(convert(finalPrice, product.currency, 'KES'));
 
   useEffect(() => () => { if (pollRef.current) clearInterval(pollRef.current); }, []);
 
-  const normalize = (raw: string) => raw.replace(/\s/g, '').replace(/^\+/, '').replace(/^0/, '254');
+  // Same rules as the server (lib/mpesa.ts normalizeKenyanPhone): 07…, 01…, +254…, 254….
+  const normalize = (raw: string) => {
+    let d = raw.replace(/[\s\-().]/g, '').replace(/^\+/, '');
+    if (/^0[17]\d{8}$/.test(d)) d = `254${d.slice(1)}`;
+    else if (/^[17]\d{8}$/.test(d)) d = `254${d}`;
+    return d;
+  };
 
   const handleInitiate = async () => {
     const normalized = normalize(phone);
-    if (!/^254\d{9}$/.test(normalized)) { setError(ui('co.mpesa.invalid')); return; }
+    if (!/^254[17]\d{8}$/.test(normalized)) { setError(ui('co.mpesa.invalid')); return; }
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch('/api/checkout/mpesa/init', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone: normalized, productId: product.id, code, customerName: name, customerEmail: email }),
-      });
-      const { checkoutRequestId, error: initErr } = await res.json();
-      if (initErr) throw new Error(initErr);
+      const { data } = await postJson<{ checkoutRequestId?: string }>('/api/checkout/mpesa/init',
+        { phone: normalized, productId: product.id, code, customerName: name, customerEmail: email }, ui('co.failed'));
+      const checkoutRequestId = data.checkoutRequestId;
+      if (!checkoutRequestId) throw new Error(ui('co.failed'));
 
       setWaiting(true);
       let attempts = 0;
@@ -265,7 +281,7 @@ function MpesaForm({ product, name, email, finalPrice, code, display, ui, onSucc
           setError(ui('co.mpesa.timeout'));
           return;
         }
-        const st = await fetch(`/api/checkout/mpesa/status?requestId=${checkoutRequestId}`).then(r => r.json()).catch(() => ({}));
+        const st = await fetch(`/api/checkout/mpesa/status?requestId=${encodeURIComponent(checkoutRequestId)}`, { cache: 'no-store' }).then(r => r.json()).catch(() => ({}));
         if (st.confirmed) { clearInterval(pollRef.current!); onSuccess(`mpesa_${checkoutRequestId}`); }
         else if (st.failed) { clearInterval(pollRef.current!); setWaiting(false); setError(ui('co.mpesa.failed')); }
       }, 3000);
@@ -307,35 +323,67 @@ function MpesaForm({ product, name, email, finalPrice, code, display, ui, onSucc
 }
 
 // ─── PayPal ────────────────────────────────────────────────────────────────────
-function PayPalSection({ product, name, email, code, ui, onSuccess }: PayProps) {
+function PayPalSection({ product, name, email, finalPrice, code, display, ui, onSuccess }: PayProps) {
   const [error, setError] = useState<string | null>(null);
+  const charged = paypalCurrency(product.currency);
   return (
     <div>
+      {charged !== product.currency.toUpperCase() && (
+        <div className="mb-3">
+          <ChargeNote>
+            {ui('co.charged', { amount: `${charged} ${(Math.ceil(convert(finalPrice, product.currency, charged) * 100) / 100).toFixed(2)}` })}{' '}
+            <span className="text-[#9b9b9b]">({ui('co.approx', { amount: formatPrice(finalPrice, product.currency, display) })})</span>
+          </ChargeNote>
+        </div>
+      )}
       {error && <div className="mb-3"><ErrorNote msg={error} /></div>}
       <PayPalButtons
         style={{ layout: 'vertical', color: isDark() ? 'white' : 'black', shape: 'pill', label: 'pay', height: 48 }}
         createOrder={async () => {
-          const res = await fetch('/api/checkout/paypal/create', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ productId: product.id, code, customerName: name, customerEmail: email }),
-          });
-          const data = await res.json();
-          if (data.error) throw new Error(data.error);
-          return data.id;
+          setError(null);
+          try {
+            const { data } = await postJson<{ id?: string }>('/api/checkout/paypal/create', { productId: product.id, code, customerName: name, customerEmail: email }, ui('co.paypal.error'));
+            if (!data.id) throw new Error(ui('co.paypal.error'));
+            return data.id;
+          } catch (e) {
+            setError(e instanceof Error ? e.message : ui('co.paypal.error'));
+            throw e;
+          }
         }}
         onApprove={async (data: { orderID: string }) => {
-          const res = await fetch('/api/checkout/paypal/capture', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ orderId: data.orderID }),
-          });
-          const result = await res.json();
-          if (result.ok) onSuccess(`paypal_${data.orderID}`);
+          const ok = await postJson<{ ok?: boolean }>('/api/checkout/paypal/capture', { orderId: data.orderID }, '')
+            .then(r => !!r.data.ok).catch(() => false);
+          if (ok) onSuccess(`paypal_${data.orderID}`);
           else setError(ui('co.paypal.capture', { ref: data.orderID }));
         }}
-        onError={() => setError(ui('co.paypal.error'))}
+        onError={() => setError(e => e ?? ui('co.paypal.error'))}
       />
+    </div>
+  );
+}
+
+// ─── Free (price 0, or a 100% code) ─────────────────────────────────────────────
+function FreeClaim({ product, name, email, code, ui, onDone }: { product: ShopProduct; name: string; email: string; code?: string; ui: UiT; onDone: (ref: string, token: string | null) => void }) {
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const claim = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const { data } = await postJson<{ paymentRef?: string; downloadToken?: string | null }>('/api/checkout/free',
+        { productId: product.id, code, customerName: name, customerEmail: email }, ui('co.failed'));
+      if (!data.paymentRef) throw new Error(ui('co.failed'));
+      onDone(data.paymentRef, data.downloadToken ?? null);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : ui('co.failed'));
+      setLoading(false);
+    }
+  };
+  return (
+    <div>
+      <ChargeNote>{ui('co.free.note', { email })}</ChargeNote>
+      {error && <ErrorNote msg={error} />}
+      <PayButton onClick={claim} loading={loading}>{ui('co.free.cta')}</PayButton>
     </div>
   );
 }
@@ -449,7 +497,7 @@ function Summary({ product, display, setDisplay, finalPrice, discount, onApply, 
 
 // ─── Confirmation ──────────────────────────────────────────────────────────────
 function Confirmation({ product, name, email, paymentRef, method, amount, token, fulfilled, ui }: {
-  product: ShopProduct; name: string; email: string; paymentRef: string; method: MethodId; amount: string;
+  product: ShopProduct; name: string; email: string; paymentRef: string; method: MethodId | 'free'; amount: string;
   token: string | null; fulfilled: boolean; ui: UiT;
 }) {
   const { href, openBooking } = useSite();
@@ -467,7 +515,7 @@ function Confirmation({ product, name, email, paymentRef, method, amount, token,
           </svg>
         </motion.div>
         <motion.div initial={{ y: 12, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.15, duration: 0.5, ease: EASE }}>
-          <p className="mt-6 text-[13px] font-medium uppercase tracking-[0.12em] text-[#1a8917]">{ui('co.done.paid')}</p>
+          <p className="mt-6 text-[13px] font-medium uppercase tracking-[0.12em] text-[#1a8917]">{method === 'free' ? ui('co.done.free') : ui('co.done.paid')}</p>
           <h1 className="mt-2 text-[34px] font-bold leading-tight tracking-[-0.02em] text-[#242424] sm:text-[40px]">{ui('co.done.title', { name: first })}</h1>
           <p className="mx-auto mt-3 max-w-md font-story text-[19px] leading-[1.55] text-[#6b6b6b]">
             {isService ? ui('co.done.service', { email }) : token ? ui('co.done.ready', { email }) : hasFile && !fulfilled ? ui('co.done.preparing') : ui('co.done.mailed', { email })}
@@ -509,7 +557,7 @@ function Confirmation({ product, name, email, paymentRef, method, amount, token,
 
         <dl className="grid grid-cols-1 gap-3 border-t border-[#f2f2f2] px-6 py-5 text-[14px] sm:grid-cols-3">
           <div><dt className="text-[12px] text-[#9b9b9b]">{ui('co.done.paidAmount')}</dt><dd className="mt-0.5 font-medium tabular-nums text-[#242424]">{amount}</dd></div>
-          <div><dt className="text-[12px] text-[#9b9b9b]">{ui('co.done.method')}</dt><dd className="mt-0.5 font-medium text-[#242424]">{methodName(ui, method)}</dd></div>
+          <div><dt className="text-[12px] text-[#9b9b9b]">{ui('co.done.method')}</dt><dd className="mt-0.5 font-medium text-[#242424]">{method === 'free' ? ui('shop.free') : methodName(ui, method)}</dd></div>
           <div className="min-w-0"><dt className="text-[12px] text-[#9b9b9b]">{ui('co.done.ref')}</dt><dd className="mt-0.5 truncate font-mono text-[12px] text-[#242424]" title={paymentRef}>{paymentRef}</dd></div>
         </dl>
       </motion.div>
@@ -541,10 +589,10 @@ export default function CheckoutClient({ product, methods, initialDiscount }: { 
   const { ui, href, me, openBooking } = useSite();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
-  const [method, setMethod] = useState<MethodId | null>(methods[0] ?? null);
-  const [display, setDisplayState] = useState<CurrencyCode>((CURRENCIES.find(c => c.code === product.currency.toUpperCase())?.code ?? 'USD') as CurrencyCode);
+  const [method, setMethod] = useState<MethodId | 'free' | null>(methods[0] ?? null);
+  const [display, setDisplayState] = useState<CurrencyCode>(homeCurrency(product.currency));
   const [discount, setDiscount] = useState<DiscountCode | null>(initialDiscount);
-  const [done, setDone] = useState<{ ref: string; method: MethodId } | null>(null);
+  const [done, setDone] = useState<{ ref: string; method: MethodId | 'free' } | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [fulfilled, setFulfilled] = useState(false);
 
@@ -558,11 +606,15 @@ export default function CheckoutClient({ product, methods, initialDiscount }: { 
 
   const setDisplay = (c: CurrencyCode) => { setDisplayState(c); try { localStorage.setItem(LS_KEY, c); } catch { /* ignore */ } };
 
+  // Same arithmetic as the server's quote() (lib/checkoutPrice.ts), for display.
   const finalPrice = useMemo(() => {
-    if (!discount) return product.price;
-    if (discount.type === 'percent') return +(product.price * (1 - discount.value / 100)).toFixed(2);
-    return +Math.max(0, product.price - discount.value).toFixed(2);
+    const price = Math.max(0, Number(product.price) || 0);
+    let amount = price;
+    if (discount?.type === 'percent') amount = price * (1 - Math.min(100, Math.max(0, discount.value)) / 100);
+    else if (discount?.type === 'fixed') amount = price - Math.max(0, discount.value);
+    return Math.max(0, Math.round(amount * 100) / 100);
   }, [product, discount]);
+  const isFree = finalPrice <= 0;
 
   // Codes are checked on the server one at a time; the list never reaches the browser.
   const applyCode = async (raw: string) => {
@@ -577,8 +629,15 @@ export default function CheckoutClient({ product, methods, initialDiscount }: { 
 
   const detailsValid = name.trim().length >= 2 && /^\S+@\S+\.\S+$/.test(email.trim());
 
+  const handleFree = (ref: string, downloadToken: string | null) => {
+    setDone({ ref, method: 'free' });
+    setToken(downloadToken);
+    setFulfilled(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleSuccess = (ref: string) => {
-    setDone({ ref, method: method! });
+    setDone({ ref, method: (method ?? 'stripe') as MethodId });
     window.scrollTo({ top: 0, behavior: 'smooth' });
     // The server only fulfils confirmed payments; if a provider is still confirming, retry a few times.
     const fulfil = async (attempt = 0): Promise<void> => {
@@ -594,7 +653,7 @@ export default function CheckoutClient({ product, methods, initialDiscount }: { 
   };
 
   if (done) {
-    return <Confirmation product={product} name={name} email={email.trim()} paymentRef={done.ref} method={done.method} amount={formatPrice(finalPrice, product.currency, display)} token={token} fulfilled={fulfilled} ui={ui} />;
+    return <Confirmation product={product} name={name} email={email.trim()} paymentRef={done.ref} method={done.method} amount={isFree ? ui('shop.free') : formatPrice(finalPrice, product.currency, display)} token={token} fulfilled={fulfilled} ui={ui} />;
   }
 
   const payProps = { product, name: name.trim(), email: email.trim(), finalPrice, code: discount?.code, display, ui, onSuccess: handleSuccess };
@@ -629,7 +688,11 @@ export default function CheckoutClient({ product, methods, initialDiscount }: { 
               </Step>
 
               <Step n={2} title={ui('co.step.payment')}>
-                {methods.length === 0 ? (
+                {isFree ? (
+                  !detailsValid
+                    ? <p className="rounded-xl bg-[#fafafa] px-4 py-3 text-[14px] text-[#6b6b6b]">{ui('co.fillFirst')}</p>
+                    : <FreeClaim product={product} name={name.trim()} email={email.trim()} code={discount?.code} ui={ui} onDone={handleFree} />
+                ) : methods.length === 0 ? (
                   <div className="rounded-2xl bg-[#fafafa] p-6">
                     <p className="text-[15px] text-[#6b6b6b]">{ui('co.noMethods')}</p>
                     <button type="button" onClick={() => openBooking()} className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#242424] px-5 py-2.5 text-[14px] font-medium text-white hover:bg-black">
@@ -666,7 +729,7 @@ export default function CheckoutClient({ product, methods, initialDiscount }: { 
                                   ) : m === 'mpesa' ? (
                                     <MpesaForm {...payProps} />
                                   ) : (
-                                    <PayPalScriptProvider options={{ clientId: process.env.NEXT_PUBLIC_PAYPAL_CLIENT_ID ?? 'test', currency: 'USD', intent: 'capture' }}>
+                                    <PayPalScriptProvider options={{ clientId: process.env.NEXT_PUBLIC_PAYPAL_CLIENT_ID ?? 'test', currency: paypalCurrency(product.currency), intent: 'capture' }}>
                                       <PayPalSection {...payProps} />
                                     </PayPalScriptProvider>
                                   )}
