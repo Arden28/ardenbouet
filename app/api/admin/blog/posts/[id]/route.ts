@@ -27,7 +27,7 @@ export async function PUT(req: Request, { params }: { params: { id: string } }) 
 
   let data;
   try {
-    data = await buildPostUpdate(current, body);
+    data = await buildPostUpdate(current, body, { admin: true });
   } catch (e) {
     if (e instanceof EditorError) return err(e.message, 422);
     throw e;

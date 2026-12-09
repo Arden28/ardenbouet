@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { MapPin, Link2 } from 'lucide-react';
 import { prisma } from '@/lib/prisma';
-import { getLocale } from '@/lib/i18n/server';
+import { alternates, getLocale } from '@/lib/i18n/server';
 import { blogT, fmtDate } from '@/lib/blog/strings';
 import { listPosts } from '@/lib/blog/queries';
 import { FeedRow } from '../../_components/PostList';
@@ -19,7 +19,9 @@ async function load(handle: string) {
 
 export async function generateMetadata({ params }: { params: { handle: string } }): Promise<Metadata> {
   const a = await load(params.handle);
-  return a ? { title: `${a.name} · Blog · Arden BOUET`, description: a.bio || `Stories by ${a.name}` } : {};
+  return a
+    ? { title: `${a.name} · Blog · Arden BOUET`, description: a.bio || `Stories by ${a.name}`, alternates: alternates(`/blog/author/${a.handle}`) }
+    : {};
 }
 
 export default async function AuthorPage({ params }: { params: { handle: string } }) {
@@ -27,7 +29,7 @@ export default async function AuthorPage({ params }: { params: { handle: string 
   if (!author) notFound();
   const locale = getLocale();
   const t = blogT(locale);
-  const posts = await listPosts({ authorId: author.id, take: 50 });
+  const posts = await listPosts({ authorId: author.id, take: 50, locale });
 
   return (
     <div className="mx-auto flex max-w-[1192px] flex-col-reverse gap-10 px-6 pt-10 lg:flex-row lg:justify-between">
@@ -37,7 +39,7 @@ export default async function AuthorPage({ params }: { params: { handle: string 
         {posts.length === 0 ? <p className="py-16 text-center text-[#6b6b6b]">{t('noStories')}</p> : posts.map(p => <FeedRow key={p.id} post={p} locale={locale} t={t} />)}
       </main>
       <aside className="lg:w-[328px] lg:shrink-0 lg:border-l lg:border-[#f2f2f2] lg:pl-10">
-        <div className="lg:sticky lg:top-[80px] lg:pt-2">
+        <div className="lg-stick-below-header lg:pt-2">
           {author.image ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={author.image} alt="" className="h-[88px] w-[88px] rounded-full object-cover" />

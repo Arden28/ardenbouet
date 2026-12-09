@@ -112,6 +112,11 @@ const en = {
   seriesPartOf: 'Part {n} of {total}',
   seriesComplete: 'You’ve reached the last part.',
   seriesFirst: 'This is where the series starts.',
+  langName_en: 'English',
+  langName_fr: 'French',
+  translationAvailable: 'This story is also available in {lang}.',
+  readIn: 'Read in {lang}',
+  writtenIn: 'In {lang}',
 } as const;
 
 export type BlogStringKey = keyof typeof en;
@@ -224,6 +229,11 @@ const fr: Record<BlogStringKey, string> = {
   seriesPartOf: 'Partie {n} sur {total}',
   seriesComplete: 'Vous êtes arrivé à la dernière partie.',
   seriesFirst: 'C’est ici que la série commence.',
+  langName_en: 'anglais',
+  langName_fr: 'français',
+  translationAvailable: 'Cet article existe aussi en {lang}.',
+  readIn: 'Lire en {lang}',
+  writtenIn: 'En {lang}',
 };
 
 const dicts: Record<BlogLocale, Record<BlogStringKey, string>> = { en, fr };

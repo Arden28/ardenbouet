@@ -9,11 +9,11 @@ export async function GET(req: Request) {
   if (!(await isAdminRequest())) return err('Unauthorized', 401);
   const subs = await prisma.subscriber.findMany({
     orderBy: { createdAt: 'desc' },
-    select: { id: true, email: true, status: true, createdAt: true, confirmedAt: true, source: true },
+    select: { id: true, email: true, status: true, createdAt: true, confirmedAt: true, source: true, locale: true },
   });
   if (new URL(req.url).searchParams.get('format') === 'csv') {
-    const rows = [['email', 'status', 'subscribed_at', 'confirmed_at', 'source'], ...subs.map(s => [
-      s.email, s.status, s.createdAt.toISOString(), s.confirmedAt?.toISOString() ?? '', s.source ?? '',
+    const rows = [['email', 'status', 'language', 'subscribed_at', 'confirmed_at', 'source'], ...subs.map(s => [
+      s.email, s.status, s.locale, s.createdAt.toISOString(), s.confirmedAt?.toISOString() ?? '', s.source ?? '',
     ])];
     const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
     return new Response(csv, {

@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useBlog } from './ReaderProvider';
 
 export function SubscribeForm({ source, variant = 'inline' }: { source: string; variant?: 'inline' | 'stacked' }) {
-  const { t } = useBlog();
+  const { t, locale } = useBlog();
   const [email, setEmail] = useState('');
   const [state, setState] = useState<'idle' | 'busy' | 'sent' | 'error'>('idle');
   const [msg, setMsg] = useState('');
@@ -16,7 +16,7 @@ export function SubscribeForm({ source, variant = 'inline' }: { source: string; 
       const res = await fetch('/api/blog/subscribe', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, source, website }),
+        body: JSON.stringify({ email, source, website, locale }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || t('genericError'));

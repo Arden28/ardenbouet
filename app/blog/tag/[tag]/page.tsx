@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
 import { getLocale } from '@/lib/serverT';
+import { alternates } from '@/lib/i18n/server';
 import { blogT } from '@/lib/blog/strings';
 import { countVisible, getTopTags, listPosts } from '@/lib/blog/queries';
 import { GridCard, TopicPills } from '../../_components/PostList';
@@ -10,7 +11,11 @@ export const dynamic = 'force-dynamic';
 
 export function generateMetadata({ params }: { params: { tag: string } }): Metadata {
   const tag = decodeURIComponent(params.tag);
-  return { title: `${tag} · Blog · Arden BOUET`, description: `Stories about ${tag} by Arden BOUET.` };
+  return {
+    title: `${tag} · Blog · Arden BOUET`,
+    description: `Stories about ${tag} by Arden BOUET.`,
+    alternates: alternates(`/blog/tag/${encodeURIComponent(tag)}`),
+  };
 }
 
 export default async function TagPage({ params, searchParams }: { params: { tag: string }; searchParams: { page?: string } }) {
@@ -20,9 +25,9 @@ export default async function TagPage({ params, searchParams }: { params: { tag:
   const page = Math.max(1, Number(searchParams.page) || 1);
   const PAGE = 12;
   const [posts, count, tags] = await Promise.all([
-    listPosts({ tag, take: PAGE + 1, skip: (page - 1) * PAGE }),
-    countVisible(tag),
-    getTopTags(12),
+    listPosts({ tag, take: PAGE + 1, skip: (page - 1) * PAGE, locale }),
+    countVisible(tag, locale),
+    getTopTags(12, locale),
   ]);
   const hasMore = posts.length > PAGE;
 

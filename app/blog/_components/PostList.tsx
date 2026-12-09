@@ -5,6 +5,7 @@ import type { PostCard } from '@/lib/blog/queries';
 import { fmtCount, fmtDate, type BlogLocale, type BlogT } from '@/lib/blog/strings';
 import { SaveButton } from './SaveButton';
 import { localizeHref } from '@/lib/i18n/config';
+import { postLocale, readableIn } from '@/lib/blog/lang';
 
 type Author = PostCard['author'];
 
@@ -36,6 +37,13 @@ export function ClapIcon({ className = 'h-[18px] w-[18px]', filled = false }: { 
   );
 }
 
+/** "In French": marks a story listed in a feed of the other language (no translation yet). */
+function OtherLanguage({ post, locale, t }: { post: PostCard; locale: BlogLocale; t: BlogT }) {
+  if (readableIn(post.language, locale)) return null;
+  const l = postLocale(post.language);
+  return <span className="rounded-full border border-[#e6e6e6] px-2 py-0.5 text-[12px] text-[#6b6b6b]">{t('writtenIn', { lang: t(`langName_${l}`) })}</span>;
+}
+
 export function FeedRow({ post, locale, t, priority = false }: { post: PostCard; locale: BlogLocale; t: BlogT; priority?: boolean }) {
   const href = localizeHref(`/blog/${post.slug}`, locale);
   return (
@@ -58,6 +66,7 @@ export function FeedRow({ post, locale, t, priority = false }: { post: PostCard;
             {post.featured && <Sparkles className="h-4 w-4 fill-[#ffc017] text-[#ffc017]" aria-label="Featured" />}
             <time dateTime={post.publishedAt ?? undefined}>{fmtDate(post.publishedAt, locale)}</time>
             <span>{t('minRead', { n: post.readingMinutes })}</span>
+            <OtherLanguage post={post} locale={locale} t={t} />
             {post.claps > 0 && (
               <span className="flex items-center gap-1"><ClapIcon className="h-4 w-4" />{fmtCount(post.claps)}</span>
             )}
@@ -145,6 +154,7 @@ export function GridCard({ post, locale, t }: { post: PostCard; locale: BlogLoca
       <div className="mt-3 flex items-center gap-3 text-[13px] text-[#6b6b6b]">
         <span>{fmtDate(post.publishedAt, locale)}</span>
         <span>{t('minRead', { n: post.readingMinutes })}</span>
+        <OtherLanguage post={post} locale={locale} t={t} />
         {post.claps > 0 && <span className="flex items-center gap-1"><ClapIcon className="h-4 w-4" />{fmtCount(post.claps)}</span>}
         <span className="ml-auto"><SaveButton slug={post.slug} /></span>
       </div>

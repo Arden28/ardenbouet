@@ -13,6 +13,9 @@ export function LanguageSwitcher({ variant = 'pill' }: { variant?: 'pill' | 'inl
   const [open, setOpen] = useState(false);
 
   const target = (l: Locale) => {
+    // A story with a translation in that language links to it (see TranslationLink on the story page).
+    const translation = typeof document !== 'undefined' ? document.querySelector(`a[data-translation-for="${l}"]`)?.getAttribute('href') : null;
+    if (translation) return translation;
     const sp = new URLSearchParams(params?.toString() ?? '');
     sp.delete('lang');
     if (l === 'en') sp.set('lang', 'en'); // tells middleware not to bounce back to /fr
