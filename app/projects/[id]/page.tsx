@@ -137,7 +137,7 @@ export default async function ProjectPage({ params }: { params: { id: string } }
         </article>
 
         <aside>
-          <dl className="lg:sticky lg:top-24">
+          <dl className="lg-stick-below-header">
             <p className="pb-3 text-[15px] font-semibold text-[#242424]">{t('projectDetail.quickFacts')}</p>
             {experience && fact(uiT(locale)('exp.builtDuring'), (
               <Link href={lhref(`/experience/${experience.id}`)} className="group inline-flex items-center gap-2 text-[#242424]">

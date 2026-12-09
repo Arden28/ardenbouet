@@ -44,9 +44,10 @@ export function ShopBrowser({ products }: { products: ShopCard[] }) {
         <p className="mt-5 max-w-[640px] font-story text-[20px] leading-[1.55] text-[#6b6b6b] sm:text-[22px]">{ui('shop.sub')}</p>
       </header>
 
-      <div className="sticky top-[60px] z-20 border-y border-[#f2f2f2] bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-[1192px] flex-wrap items-center gap-3 px-6 py-3">
-          <nav className="no-scrollbar flex gap-2 overflow-x-auto" aria-label="Categories">
+      {/* One row at every width, so the bar never covers more than ~56px of the screen. */}
+      <div className="stick-below-header z-20 border-y border-[#f2f2f2] bg-white/95 backdrop-blur">
+        <div className="mx-auto flex max-w-[1192px] items-center gap-2 px-4 py-2.5 sm:gap-3 sm:px-6 sm:py-3">
+          <nav className="no-scrollbar flex min-w-0 flex-1 gap-2 overflow-x-auto" aria-label="Categories">
             {(['all', ...cats] as const).map(c => (
               <button key={c} type="button" onClick={() => setCat(c)}
                 className={`shrink-0 rounded-full px-4 py-1.5 text-[14px] transition-colors ${cat === c ? 'bg-[#242424] text-white' : 'bg-[#f2f2f2] text-[#242424] hover:bg-[#e6e6e6]'}`}>
@@ -54,10 +55,10 @@ export function ShopBrowser({ products }: { products: ShopCard[] }) {
               </button>
             ))}
           </nav>
-          <div className="ml-auto flex items-center gap-3">
+          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
             <label className="flex items-center gap-2 rounded-full bg-[#f6f6f6] px-3 py-1.5">
               <Search className="h-4 w-4 text-[#9b9b9b]" />
-              <input value={q} onChange={e => setQ(e.target.value)} placeholder={ui('shop.search')} className="w-40 bg-transparent text-[14px] outline-none sm:w-56" />
+              <input value={q} onChange={e => setQ(e.target.value)} placeholder={ui('shop.search')} className="w-16 bg-transparent text-[14px] outline-none transition-[width] focus:w-32 sm:w-40 sm:focus:w-56 lg:w-56" />
             </label>
             <select value={currency ?? ''} onChange={e => setCurrency(e.target.value as CurrencyCode)} aria-label={ui('shop.currency')}
               className="cursor-pointer rounded-full border border-[#e6e6e6] bg-white px-3 py-1.5 text-[13px] text-[#242424] outline-none">

@@ -61,7 +61,14 @@ export function SiteHeader() {
   }, [menu]);
   useEffect(() => { setMobile(false); setMenu(false); }, [pathname]);
 
-  if (hideChrome(path)) return null;
+  // Bars that stick below the header (blog topics, shop filters, sticky asides) read
+  // --header-offset, so they move up into its place when it hides instead of leaving a gap.
+  const chromeless = hideChrome(path);
+  useEffect(() => {
+    document.documentElement.style.setProperty('--header-offset', chromeless || hidden ? '0px' : '60px');
+  }, [hidden, chromeless]);
+
+  if (chromeless) return null;
 
   const nav = [
     { href: '/#work', label: ui('nav.work'), active: false },

@@ -748,7 +748,7 @@ export default function CheckoutClient({ product, methods, initialDiscount }: { 
           </div>
 
           <aside className="order-first lg:order-none">
-            <div className="lg:sticky lg:top-24">
+            <div className="lg-stick-below-header">
               <Summary product={product} display={display} setDisplay={setDisplay} finalPrice={finalPrice} discount={discount}
                 onApply={applyCode} onRemove={() => setDiscount(null)} ui={ui} />
             </div>

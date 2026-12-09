@@ -216,7 +216,7 @@ export default async function ExperiencePage({ params }: { params: { id: string 
         </article>
 
         <aside>
-          <dl className="lg:sticky lg:top-24">
+          <dl className="lg-stick-below-header">
             <p className="pb-3 text-[15px] font-semibold text-[#242424]">{ui('exp.facts')}</p>
             {fact(ui('exp.company'), e.companyUrl
               ? <a href={e.companyUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[#1a8917] hover:underline">{e.title} <ArrowUpRight className="h-3.5 w-3.5" /></a>

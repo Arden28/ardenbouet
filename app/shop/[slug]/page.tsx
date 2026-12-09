@@ -88,7 +88,7 @@ export default async function ProductPage({ params }: { params: { slug: string }
         </article>
 
         <aside>
-          <div className="lg:sticky lg:top-24">
+          <div className="lg-stick-below-header">
             <BuyCard slug={p.slug} price={p.price} currency={p.currency} priceLabel={p.priceLabel} isService={isService} demoUrl={p.demoUrl} hasDiscounts={!!p.discountCodes?.length} />
           </div>
         </aside>
