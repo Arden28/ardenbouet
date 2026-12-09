@@ -36,6 +36,7 @@ export function ShopBrowser({ products }: { products: ShopCard[] }) {
   const cats = useMemo(() => Array.from(new Set(goods.map(p => p.category))), [goods]);
   const shown = goods.filter(p => (cat === 'all' || p.category === cat) && (!q.trim() || `${p.title} ${p.tagline} ${p.tags.join(' ')}`.toLowerCase().includes(q.trim().toLowerCase())));
   const [featured, ...rest] = shown;
+  const showServices = services.length > 0 && (cat === 'all' || cat === 'service');
 
   return (
     <div className="blog-ui">
@@ -71,7 +72,8 @@ export function ShopBrowser({ products }: { products: ShopCard[] }) {
 
       <div className="mx-auto max-w-[1192px] px-6 pt-10">
         {!featured ? (
-          <p className="py-20 text-center text-[16px] text-[#6b6b6b]">{ui('shop.empty')}</p>
+          // With only services on sale, the services list is the shop: no "empty" line above it.
+          (!showServices || q.trim()) && <p className="py-20 text-center text-[16px] text-[#6b6b6b]">{ui('shop.empty')}</p>
         ) : (
           <>
             {/* Featured */}
@@ -122,8 +124,8 @@ export function ShopBrowser({ products }: { products: ShopCard[] }) {
           </>
         )}
 
-        {services.length > 0 && (cat === 'all' || cat === 'service') && (
-          <section className="mt-24 rounded-3xl bg-[#fafafa] px-6 py-12 sm:px-12">
+        {showServices && (
+          <section className={`${featured ? 'mt-24' : 'mt-2'} rounded-3xl bg-[#fafafa] px-6 py-12 sm:px-12`}>
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div>
                 <h2 className="font-story text-[36px] leading-[1.1] tracking-[-0.02em] text-[#242424]">{ui('shop.services.title')}</h2>
