@@ -162,7 +162,8 @@ export default function StoryEditor({ id, media = adminMedia, env = ADMIN_ENV }:
       Focus.configure({ className: 'has-focus', mode: 'shallowest' }),
       TaskList,
       TaskItem.configure({ nested: true }),
-      Table.configure({ resizable: true }),
+      // Columns can't be dragged narrower than the CSS minimum (story.css), so tables scroll instead of crushing.
+      Table.configure({ resizable: true, cellMinWidth: 104 }),
       TableRow, TableHeader, TableCell,
       CustomCodeBlock,
       TextAlign.configure({ types: ['heading', 'paragraph'], alignments: ['left', 'center'] }),
