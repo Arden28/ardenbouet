@@ -322,7 +322,7 @@ export function SettingsDrawer({ post, patch, onClose, onDeleted, fallbackCover,
         <section>
           <span className={label}>Search & social</span>
           <div className="rounded-md border border-[#f2f2f2] bg-[#fafafa] p-3">
-            <p className="truncate text-[12px] text-[#1a6b2a]">ardenbouet.me › blog › {post.slug}</p>
+            <p className="truncate text-[12px] text-[#1a6b2a]">arden-bouet.me › blog › {post.slug}</p>
             <p className="truncate text-[17px] text-[#1a0dab]">{seoTitle}</p>
             <p className="line-clamp-2 text-[13px] text-[#4d5156]">{seoDesc || 'Add a subtitle or SEO description.'}</p>
           </div>

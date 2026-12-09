@@ -61,6 +61,8 @@ model Order {
   paymentRef      String?
   paymentProvider String?
   notes           String?
+  /// Set once the receipt (and download link) went out, so webhooks and the browser never send it twice.
+  fulfilledAt     DateTime?
 
   @@index([customerEmail, createdAt])
   @@index([status, createdAt])

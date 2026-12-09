@@ -4,12 +4,12 @@ import { getLocale } from '@/lib/serverT';
 
 export const metadata: Metadata = {
   title: 'Terms of Use',
-  description: 'Terms governing use of ardenbouet.me, the blog, shop, and related services.',
+  description: 'Terms governing use of arden-bouet.me, the blog, shop, and related services.',
   alternates: {
-    canonical: 'https://ardenbouet.me/terms',
+    canonical: 'https://arden-bouet.me/terms',
     languages: {
-      en: 'https://ardenbouet.me/terms',
-      fr: 'https://ardenbouet.me/fr/terms',
+      en: 'https://arden-bouet.me/terms',
+      fr: 'https://arden-bouet.me/fr/terms',
     },
   },
 };
@@ -55,7 +55,7 @@ function TermsEn() {
       <section>
         <h2 className="font-sans text-[18px] font-semibold text-[#242424] dark:text-[#e6e6e6]">1. Agreement</h2>
         <p className="mt-3">
-          By using <strong className="text-[#242424] dark:text-[#e6e6e6]">ardenbouet.me</strong> (the “Site”), including the blog, shop, newsletter, writer tools, and booking features, you agree to these Terms and the Privacy Policy.
+          By using <strong className="text-[#242424] dark:text-[#e6e6e6]">arden-bouet.me</strong> (the “Site”), including the blog, shop, newsletter, writer tools, and booking features, you agree to these Terms and the Privacy Policy.
           If you do not agree, do not use the Site.
         </p>
       </section>
@@ -173,7 +173,7 @@ function TermsFr() {
       <section>
         <h2 className="font-sans text-[18px] font-semibold text-[#242424] dark:text-[#e6e6e6]">1. Acceptation</h2>
         <p className="mt-3">
-          En utilisant <strong className="text-[#242424] dark:text-[#e6e6e6]">ardenbouet.me</strong> (le « Site »), y compris le blog, la boutique, la newsletter, les outils auteurs et les réservations, vous acceptez ces Conditions et la Politique de confidentialité.
+          En utilisant <strong className="text-[#242424] dark:text-[#e6e6e6]">arden-bouet.me</strong> (le « Site »), y compris le blog, la boutique, la newsletter, les outils auteurs et les réservations, vous acceptez ces Conditions et la Politique de confidentialité.
           Sinon, n’utilisez pas le Site.
         </p>
       </section>

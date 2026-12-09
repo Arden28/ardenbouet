@@ -7,7 +7,7 @@ import { cleanEnv } from '@/lib/readerAuth';
 
 export type AuthCheck = { key: string; name: string; ok: boolean; detail: string; env: string };
 
-const SITE = (process.env.NEXTAUTH_URL || process.env.NEXT_PUBLIC_SITE_URL || 'https://ardenbouet.me').replace(/\/$/, '');
+const SITE = (process.env.NEXTAUTH_URL || process.env.NEXT_PUBLIC_SITE_URL || 'https://arden-bouet.me').replace(/\/$/, '');
 
 /** How a raw env value was stored, without revealing it. */
 function storage(raw: string | undefined): string {
@@ -64,7 +64,7 @@ export async function authChecks(): Promise<AuthCheck[]> {
   out.push({
     key: 'nextauth-url', name: 'Sign-in base URL', env: 'NEXTAUTH_URL',
     ok: !!url && /^https:\/\//.test(url),
-    detail: url ? `${url}${/^https:\/\//.test(url) ? '' : ' (must be https:// in production)'}` : 'Not set: next-auth guesses the host, set it to https://ardenbouet.me',
+    detail: url ? `${url}${/^https:\/\//.test(url) ? '' : ' (must be https:// in production)'}` : 'Not set: next-auth guesses the host, set it to https://arden-bouet.me',
   });
   out.push({
     key: 'nextauth-secret', name: 'Sign-in secret', env: 'NEXTAUTH_SECRET',

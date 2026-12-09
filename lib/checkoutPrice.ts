@@ -4,7 +4,7 @@ import 'server-only';
 import type { DiscountCode, ShopProduct } from '@/app/admin/types';
 import { getContentBundle } from '@/lib/blog/queries';
 import { findCode } from '@/lib/publicContent';
-import { FX } from '@/lib/currency';
+import { convert } from '@/lib/currency';
 
 export type Quote = { product: ShopProduct; amount: number; currency: string; discount: DiscountCode | null };
 
@@ -14,26 +14,44 @@ export async function quote(productId: unknown, code?: unknown): Promise<Quote |
   const product = ((await getContentBundle()).products ?? []).find(p => p.id === productId && p.status === 'published');
   if (!product) return null;
   const discount = typeof code === 'string' && code ? findCode(product, code) : null;
-  let amount = product.price;
-  if (discount?.type === 'percent') amount = product.price * (1 - Math.min(100, Math.max(0, discount.value)) / 100);
-  else if (discount?.type === 'fixed') amount = product.price - Math.max(0, discount.value);
+  const price = Math.max(0, Number(product.price) || 0);
+  let amount = price;
+  if (discount?.type === 'percent') amount = price * (1 - Math.min(100, Math.max(0, discount.value)) / 100);
+  else if (discount?.type === 'fixed') amount = price - Math.max(0, discount.value);
   return { product, amount: Math.max(0, Math.round(amount * 100) / 100), currency: (product.currency || 'USD').toUpperCase(), discount };
 }
 
-/** Converts a quote to USD with the site's fixed rates (the same table the checkout displays). */
+/** Converts a quote to USD with the site's rates (the same table the checkout displays). */
 export function quoteInUsd(q: Pick<Quote, 'amount' | 'currency'>): number {
-  const rate = (FX as Record<string, number>)[q.currency] ?? 1;
-  return q.amount / rate;
+  return convert(q.amount, q.currency, 'USD');
 }
 
-/** Local-currency amount for providers that charge in KES/NGN (same rates the checkout shows). */
+/** Amount in another currency for providers that charge in KES/NGN/USD (same rates the checkout shows). */
 export function localCharge(q: Pick<Quote, 'amount' | 'currency'>, target: string): number {
-  const t = target.toUpperCase();
-  if (t === q.currency) return q.amount;
-  const env: Record<string, number> = {
-    NGN: Number(process.env.NEXT_PUBLIC_PAYSTACK_USD_TO_NGN) || 1600,
-    KES: Number(process.env.NEXT_PUBLIC_MPESA_USD_TO_KES) || 130,
-  };
-  const rate = env[t] ?? (FX as Record<string, number>)[t] ?? 1;
-  return quoteInUsd(q) * rate;
+  return convert(q.amount, q.currency, target);
+}
+
+export type Buyer = { name: string; email: string };
+
+/** Validated buyer details from a checkout request body, or null. */
+export function readBuyer(body: Record<string, unknown> | null): Buyer | null {
+  const name = typeof body?.customerName === 'string' ? body.customerName.trim().slice(0, 120) : '';
+  const email = typeof body?.customerEmail === 'string' ? body.customerEmail.trim().toLowerCase().slice(0, 200) : '';
+  if (name.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return null;
+  return { name, email };
+}
+
+/** Client IP for rate limiting (Vercel sets x-forwarded-for). */
+export const clientIp = (req: Request) => req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'local';
+
+// In-memory sliding window, per server instance: a brake on abuse, not a hard guarantee.
+const hits = new Map<string, number[]>();
+/** True when `key` made more than `max` calls in the last `windowMs`. */
+export function rateLimited(key: string, max: number, windowMs: number): boolean {
+  const now = Date.now();
+  const recent = (hits.get(key) ?? []).filter(t => now - t < windowMs);
+  recent.push(now);
+  hits.set(key, recent);
+  if (hits.size > 10_000) hits.clear();
+  return recent.length > max;
 }

@@ -312,12 +312,40 @@
 .story .story-button-outline { border: 1px solid var(--story-ink); color: var(--story-ink); }
 .story .story-button-outline:hover { background: var(--story-faint); }
 
-/* Tables */
-.story .table-wrap, .story .tableWrapper { overflow-x: auto; }
-.story table { width: 100%; border-collapse: collapse; font: 400 15px/22px var(--font-ui); }
-.story th, .story td { border: 1px solid var(--story-line); padding: 10px 12px; text-align: left; vertical-align: top; }
+/* Tables — never squeeze columns until words break letter by letter: cells keep a readable minimum
+   width and the table scrolls sideways inside its wrapper instead (with edge shadows as a hint). */
+.story .table-wrap, .story .tableWrapper {
+  --table-bg: #fff;
+  --table-shadow: rgba(0, 0, 0, 0.12);
+  max-width: var(--story-measure);
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  background:
+    linear-gradient(to right, var(--table-bg) 30%, transparent) left center / 24px 100% no-repeat local,
+    linear-gradient(to left, var(--table-bg) 30%, transparent) right center / 24px 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, var(--table-shadow), transparent) left center / 10px 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, var(--table-shadow), transparent) right center / 10px 100% no-repeat scroll;
+}
+.story table { width: 100%; border-collapse: collapse; font: 400 15px/22px var(--font-ui); margin: 0; }
+.story th, .story td {
+  min-width: 120px;
+  border: 1px solid var(--story-line);
+  padding: 10px 12px;
+  text-align: left;
+  vertical-align: top;
+  word-break: normal;
+  overflow-wrap: break-word;
+  hyphens: auto;
+}
 .story th { background: #fafafa; font-weight: 600; }
 .story td > p, .story th > p { padding: 0; }
+.story td > p + p, .story th > p + p { margin-top: 8px; }
+@media (max-width: 728px) {
+  .story table { font-size: 14px; line-height: 20px; }
+  .story th, .story td { min-width: 104px; padding: 8px 10px; }
+}
 
 /* Embedded site content (products, projects, experience, stories) */
 .story .content-cards { font-family: var(--font-ui); max-width: var(--story-measure); }
@@ -421,6 +449,7 @@
 .dark .story .hljs-type, .dark .story .hljs-variable { color: #e5c07b; }
 .dark .story .hljs-tag, .dark .story .hljs-name, .dark .story .hljs-attribute { color: #ef7b85; }
 .dark .story th { background: #1c1c1c; }
+.dark .story .table-wrap, .dark .story .tableWrapper { --table-bg: #121212; --table-shadow: rgba(0, 0, 0, 0.6); }
 .dark .story .content-card { background: #161616; }
 .dark .story a.content-card:hover { border-color: #444; box-shadow: none; }
 .dark .story .callout { background: #1c1c1c; }

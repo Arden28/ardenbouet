@@ -241,7 +241,7 @@ export function TableMenu({ editor }: { editor: Editor }) {
     <button
       type="button"
       onMouseDown={e => { e.preventDefault(); on(); }}
-      className={`rounded px-2 py-1.5 font-sans text-[12px] ${danger ? 'text-[#ff9b9b] hover:bg-white/10' : 'text-white hover:bg-white/10'}`}
+      className={`shrink-0 whitespace-nowrap rounded px-2 py-1.5 font-sans text-[12px] ${danger ? 'text-[#ff9b9b] hover:bg-white/10' : 'text-white hover:bg-white/10'}`}
     >
       {label}
     </button>
@@ -252,7 +252,7 @@ export function TableMenu({ editor }: { editor: Editor }) {
       pluginKey="tableMenu"
       options={{ placement: 'top', offset: 8 }}
       shouldShow={({ editor: e, state }) => e.isActive('table') && state.selection.empty}
-      className="z-50 flex flex-wrap items-center gap-0.5 rounded-md bg-[#242424] p-1 shadow-lg"
+      className="z-50 flex max-w-[calc(100vw-16px)] flex-wrap items-center justify-center gap-0.5 rounded-md bg-[#242424] p-1 shadow-lg"
     >
       <T label="+ Row" on={() => editor.chain().focus().addRowAfter().run()} />
       <T label="+ Column" on={() => editor.chain().focus().addColumnAfter().run()} />

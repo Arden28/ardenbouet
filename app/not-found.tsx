@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: 'Page not found · Arden BOUET', robo
 export default function NotFound() {
   const ui = uiT(getLocale());
   const links = [
-    { href: lhref('/'), label: 'ardenbouet.me' },
+    { href: lhref('/'), label: 'arden-bouet.me' },
     { href: lhref('/blog'), label: ui('nav.writing') },
     { href: lhref('/#work'), label: ui('nav.work') },
     { href: lhref('/shop'), label: ui('nav.shop') },

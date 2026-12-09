@@ -44,7 +44,8 @@ function wrapMarks(text: ReactNode, marks: PMMark[] | undefined, key: string): R
       case 'link': {
         const href = m.attrs?.href;
         if (!isSafeHref(href)) return acc;
-        const external = /^https?:/i.test(href) && !href.includes('ardenbouet.me');
+        // Links to this site, on its current or its earlier domain, open in the same tab.
+        const external = /^https?:/i.test(href) && !/^https?:\/\/(www\.)?arden-?bouet\.me(\/|$|[?#])/i.test(href);
         return (
           <a key={k} href={href} {...(external ? { target: '_blank', rel: 'noopener noreferrer nofollow' } : {})}>
             {acc}

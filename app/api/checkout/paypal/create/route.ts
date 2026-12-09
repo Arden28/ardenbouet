@@ -1,69 +1,70 @@
+// POST /api/checkout/paypal/create { productId, code?, customerName, customerEmail } — creates the PayPal order
+// the buttons approve. The price comes from the server; PayPal can't settle KES, NGN or XAF, so those products
+// are charged in USD there (the checkout shows the same conversion, see paypalCurrency()).
 import { NextRequest, NextResponse } from 'next/server';
-import { quote } from '@/lib/checkoutPrice';
+import { clientIp, localCharge, quote, rateLimited, readBuyer } from '@/lib/checkoutPrice';
+import { paypalCurrency } from '@/lib/currency';
+import { getPayPalToken } from '@/lib/paypal';
 import { prisma } from '@/lib/prisma';
 
-const {
-  PAYPAL_CLIENT_ID = '',
-  PAYPAL_CLIENT_SECRET = '',
-  PAYPAL_BASE = 'https://api-m.sandbox.paypal.com',
-} = process.env;
-
-async function getPayPalToken(): Promise<string> {
-  const creds = Buffer.from(`${PAYPAL_CLIENT_ID}:${PAYPAL_CLIENT_SECRET}`).toString('base64');
-  const res = await fetch(`${PAYPAL_BASE}/v1/oauth2/token`, {
-    method: 'POST',
-    headers: { Authorization: `Basic ${creds}`, 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: 'grant_type=client_credentials',
-  });
-  const json = await res.json();
-  return json.access_token as string;
-}
-
 export async function POST(req: NextRequest) {
-  // The price comes from the server (product + optional promo code), never from the request body.
-  const { code, productId, customerName, customerEmail } = await req.json();
-  const q = await quote(productId, code);
-  if (!q) return NextResponse.json({ error: 'Product not found' }, { status: 404 });
+  if (rateLimited(`paypal:${clientIp(req)}`, 10, 10 * 60_000)) return NextResponse.json({ error: 'Too many attempts, try again in a few minutes' }, { status: 429 });
+  const body = await req.json().catch(() => null);
+  const buyer = readBuyer(body);
+  if (!buyer) return NextResponse.json({ error: 'A name and a valid email are required' }, { status: 400 });
 
-  const curr = q.currency;
-  const value = q.amount.toFixed(2);
+  const q = await quote(body?.productId, body?.code);
+  if (!q) return NextResponse.json({ error: 'Product not found' }, { status: 404 });
+  if (q.amount <= 0) return NextResponse.json({ error: 'This order is free, no payment needed' }, { status: 400 });
+
+  const curr = paypalCurrency(q.currency);
+  const value = (Math.ceil(localCharge(q, curr) * 100) / 100).toFixed(2);
   const title = q.product.title;
 
-  const token = await getPayPalToken();
-  const orderRes = await fetch(`${PAYPAL_BASE}/v2/checkout/orders`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-      'PayPal-Request-Id': `arden-${productId}-${Date.now()}`,
-    },
-    body: JSON.stringify({
-      intent: 'CAPTURE',
-      purchase_units: [{
-        amount: { currency_code: curr, value },
-        description: title,
-        custom_id: `${productId}||${customerEmail}`,
-      }],
-    }),
-  });
+  try {
+    const token = await getPayPalToken();
+    const orderRes = await fetch(`${process.env.PAYPAL_BASE || 'https://api-m.sandbox.paypal.com'}/v2/checkout/orders`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+        'PayPal-Request-Id': `arden-${q.product.id}-${Date.now()}`.slice(0, 100),
+      },
+      body: JSON.stringify({
+        intent: 'CAPTURE',
+        purchase_units: [{
+          amount: { currency_code: curr, value },
+          description: title.slice(0, 127),
+          custom_id: q.product.id.slice(0, 127),
+        }],
+      }),
+      cache: 'no-store',
+    });
 
-  const orderJson = await orderRes.json();
-  if (!orderJson.id) return NextResponse.json({ error: 'PayPal order creation failed' }, { status: 502 });
+    const orderJson = await orderRes.json().catch(() => ({}));
+    if (!orderJson.id) {
+      console.error('[checkout/paypal] order creation failed', orderJson?.name, orderJson?.message);
+      return NextResponse.json({ error: 'PayPal order creation failed' }, { status: 502 });
+    }
 
-  await prisma.order.create({
-    data: {
-      id: orderJson.id,
-      customerName: customerName ?? '',
-      customerEmail: customerEmail ?? '',
-      productId: productId ?? '',
-      productTitle: title,
-      amount: Number(value),
-      currency: curr,
-      paymentRef: orderJson.id,
-      paymentProvider: 'paypal',
-      status: 'PENDING',
-    },
-  });
+    await prisma.order.create({
+      data: {
+        id: orderJson.id,
+        customerName: buyer.name,
+        customerEmail: buyer.email,
+        productId: q.product.id,
+        productTitle: title,
+        amount: Number(value), // recorded in the currency actually charged
+        currency: curr,
+        paymentRef: orderJson.id,
+        paymentProvider: 'paypal',
+        status: 'PENDING',
+      },
+    });
 
-  return NextResponse.json({ id: orderJson.id });
+    return NextResponse.json({ id: orderJson.id });
+  } catch (err) {
+    console.error('[checkout/paypal] could not start payment', err);
+    return NextResponse.json({ error: 'PayPal is unavailable right now' }, { status: 502 });
+  }
 }

@@ -3,6 +3,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { capturedAmount, coversOrder, getPayPalOrder } from '@/lib/paypal';
+import { fulfillQuietly } from '@/lib/fulfillment';
 
 export async function POST(req: NextRequest) {
   const event = await req.json().catch(() => null);
@@ -18,6 +19,8 @@ export async function POST(req: NextRequest) {
     const remote = await getPayPalOrder(orderId);
     if (remote && coversOrder(capturedAmount(remote), order)) {
       await prisma.order.update({ where: { id: order.id }, data: { status: 'PAID' } });
+      // The receipt goes out even if the buyer closed the tab before the confirmation page loaded.
+      await fulfillQuietly(`paypal_${order.id}`, 'webhooks/paypal');
     } else {
       console.warn('[webhooks/paypal] not confirmed by PayPal, ignored', { orderId });
     }

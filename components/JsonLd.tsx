@@ -5,26 +5,26 @@ export function WebsiteJsonLd() {
     '@graph': [
       {
         '@type': 'WebSite',
-        '@id': 'https://ardenbouet.me/#website',
-        url: 'https://ardenbouet.me',
+        '@id': 'https://arden-bouet.me/#website',
+        url: 'https://arden-bouet.me',
         name: 'Arden Bouet',
         description: 'Software engineer, writer, and builder.',
-        publisher: { '@id': 'https://ardenbouet.me/#person' },
+        publisher: { '@id': 'https://arden-bouet.me/#person' },
         inLanguage: ['en', 'fr'],
         potentialAction: {
           '@type': 'SearchAction',
           target: {
             '@type': 'EntryPoint',
-            urlTemplate: 'https://ardenbouet.me/blog?q={search_term_string}',
+            urlTemplate: 'https://arden-bouet.me/blog?q={search_term_string}',
           },
           'query-input': 'required name=search_term_string',
         },
       },
       {
         '@type': 'Person',
-        '@id': 'https://ardenbouet.me/#person',
+        '@id': 'https://arden-bouet.me/#person',
         name: 'Arden Bouet',
-        url: 'https://ardenbouet.me',
+        url: 'https://arden-bouet.me',
         sameAs: [
           // add your real profiles
           'https://github.com/Arden28',

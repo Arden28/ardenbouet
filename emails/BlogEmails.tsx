@@ -22,7 +22,7 @@ function Shell({ preview, children, unsubscribeUrl }: { preview: string; childre
             {children}
           </Section>
           <Text style={{ color: MUTED, fontSize: 12, textAlign: 'center' as const, margin: '16px 0 0' }}>
-            You are receiving this because you subscribed on ardenbouet.me.
+            You are receiving this because you subscribed on arden-bouet.me.
             {unsubscribeUrl && (
               <>
                 {' '}

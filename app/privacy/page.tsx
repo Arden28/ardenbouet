@@ -6,10 +6,10 @@ export const metadata: Metadata = {
   title: 'Privacy Policy',
   description: 'How Arden Bouet collects, uses, and protects your information.',
   alternates: {
-    canonical: 'https://ardenbouet.me/privacy',
+    canonical: 'https://arden-bouet.me/privacy',
     languages: {
-      en: 'https://ardenbouet.me/privacy',
-      fr: 'https://ardenbouet.me/fr/privacy',
+      en: 'https://arden-bouet.me/privacy',
+      fr: 'https://arden-bouet.me/fr/privacy',
     },
   },
 };
