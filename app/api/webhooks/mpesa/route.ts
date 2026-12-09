@@ -3,6 +3,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { stkPaid } from '@/lib/mpesa';
+import { fulfillQuietly } from '@/lib/fulfillment';
 
 export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => null);
@@ -15,8 +16,11 @@ export async function POST(req: NextRequest) {
 
   try {
     const paid = await stkPaid(requestId);
-    if (paid === true) await prisma.order.update({ where: { id: order.id }, data: { status: 'PAID' } });
-    else if (paid === false) await prisma.order.update({ where: { id: order.id }, data: { status: 'CANCELLED' } });
+    if (paid === true) {
+      await prisma.order.update({ where: { id: order.id }, data: { status: 'PAID' } });
+      // The receipt goes out even if the buyer closed the tab while approving on their phone.
+      await fulfillQuietly(`mpesa_${requestId}`, 'webhooks/mpesa');
+    } else if (paid === false) await prisma.order.update({ where: { id: order.id }, data: { status: 'CANCELLED' } });
   } catch (err) {
     console.error('[webhooks/mpesa] STK query failed', err);
   }

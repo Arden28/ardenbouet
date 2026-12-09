@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import type Stripe from 'stripe';
 import { prisma } from '@/lib/prisma';
 import { getStripe, settleDonation, syncConnectedAccount } from '@/lib/stripe';
+import { fulfillQuietly } from '@/lib/fulfillment';
 
 // Platform events use STRIPE_WEBHOOK_SECRET; Connect events (account.updated from writers'
 // connected accounts) arrive on a separate Connect endpoint with STRIPE_CONNECT_WEBHOOK_SECRET.
@@ -24,10 +25,12 @@ export async function POST(req: NextRequest) {
     if (intent.metadata?.kind === 'donation') {
       await settleDonation(intent);
     } else if (event.type === 'payment_intent.succeeded') {
-      await prisma.order.updateMany({
+      const { count } = await prisma.order.updateMany({
         where: { stripeId: intent.id },
-        data: { status: 'PAID' },
+        data: { status: 'PAID', paymentRef: `stripe_${intent.id}` },
       });
+      // The receipt goes out even if the buyer closed the tab before the confirmation page loaded.
+      if (count) await fulfillQuietly(`stripe_${intent.id}`, 'webhooks/stripe');
     }
   }
 

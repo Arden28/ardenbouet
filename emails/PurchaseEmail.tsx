@@ -39,7 +39,7 @@ export default function PurchaseEmail({
   const downloadUrl = downloadToken ? `${siteUrl}/download/${downloadToken}` : null;
   const subject     = isService
     ? `Booking confirmed, ${productTitle}`
-    : `Your download is ready, ${productTitle}`;
+    : downloadUrl ? `Your download is ready, ${productTitle}` : `Order confirmed, ${productTitle}`;
 
   return (
     <Html lang="en">
@@ -67,14 +67,16 @@ export default function PurchaseEmail({
               fontSize: 26, fontWeight: 900, color: WHITE,
               letterSpacing: '-0.03em', margin: 0, lineHeight: 1.1,
             }}>
-              {isService ? 'Booking Confirmed.' : 'Payment Confirmed.'}
+              {isService ? 'Booking Confirmed.' : amount > 0 ? 'Payment Confirmed.' : 'Order Confirmed.'}
             </Heading>
 
             <Text style={{ color: MUTED, fontSize: 14, margin: '10px 0 0', lineHeight: 1.5 }}>
               Hi <strong style={{ color: '#d4d4d8' }}>{customerName}</strong>,{' '}
               {isService
                 ? "we'll be in touch within 24 hours to schedule your session."
-                : 'your download is ready below. Save it somewhere safe.'}
+                : downloadUrl
+                  ? 'your download is ready below. Save it somewhere safe.'
+                  : "thanks for your order. I'll send you everything personally within 24 hours."}
             </Text>
           </Section>
 
@@ -117,7 +119,7 @@ export default function PurchaseEmail({
                   fontFamily: MONO, fontSize: 22, fontWeight: 900,
                   color: DARK, margin: '4px 0 0',
                 }}>
-                  {currency} {amount.toFixed(2)}
+                  {amount > 0 ? `${currency} ${amount.toFixed(2)}` : 'Free'}
                 </Text>
               </Column>
               <Column style={{ width: '50%' }}>

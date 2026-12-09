@@ -46,7 +46,7 @@ export async function sendPurchaseEmail(props: PurchaseEmailProps): Promise<void
   const html    = await render(PurchaseEmail(props));
   const subject = props.isService
     ? `Booking confirmed, ${props.productTitle}`
-    : `Your download is ready, ${props.productTitle}`;
+    : props.downloadToken ? `Your download is ready, ${props.productTitle}` : `Order confirmed, ${props.productTitle}`;
 
   const form = new URLSearchParams({
     from:    MAILGUN_FROM,

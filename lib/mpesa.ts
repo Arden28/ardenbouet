@@ -32,3 +32,12 @@ export async function stkPaid(checkoutRequestId: string): Promise<boolean | null
   if (json.ResultCode === undefined) return null; // e.g. "transaction is being processed"
   return String(json.ResultCode) === '0';
 }
+
+/** Kenyan mobile number in Daraja's 2547XXXXXXXX / 2541XXXXXXXX form, or null. Accepts 07…, +254…, 254…, 7…. */
+export function normalizeKenyanPhone(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  let d = raw.replace(/[\s\-().]/g, '').replace(/^\+/, '');
+  if (/^0[17]\d{8}$/.test(d)) d = `254${d.slice(1)}`;
+  else if (/^[17]\d{8}$/.test(d)) d = `254${d}`;
+  return /^254[17]\d{8}$/.test(d) ? d : null;
+}
