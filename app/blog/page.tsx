@@ -7,14 +7,21 @@ import { countVisible, getFeatured, getTopTags, listPosts, listSeries } from '@/
 import { CompactRow, FeedRow, TopicPills } from './_components/PostList';
 import { SubscribeForm } from './_components/SubscribeForm';
 import { localizeHref } from '@/lib/i18n/config';
+import { alternates } from '@/lib/i18n/server';
+import { rssPath } from '@/lib/blog/lang';
 
 export const dynamic = 'force-dynamic';
 
-export const metadata: Metadata = {
-  title: 'Blog · Arden BOUET',
-  description: 'Stories on software engineering, SaaS, product building and the craft of shipping production systems.',
-  alternates: { types: { 'application/rss+xml': '/blog/rss.xml' } },
-};
+export function generateMetadata(): Metadata {
+  const locale = getLocale();
+  return {
+    title: 'Blog · Arden BOUET',
+    description: locale === 'fr'
+      ? 'Articles sur le génie logiciel, le SaaS, la création de produits et l’art de livrer des systèmes en production.'
+      : 'Stories on software engineering, SaaS, product building and the craft of shipping production systems.',
+    alternates: { ...alternates('/blog'), types: { 'application/rss+xml': rssPath(locale) } },
+  };
+}
 
 const PAGE = 12;
 
@@ -26,23 +33,23 @@ export default async function BlogHome({ searchParams }: { searchParams: { tab?:
   const page = Math.max(1, Number(searchParams.page) || 1);
 
   const [posts, featured, tags, total, series] = await Promise.all([
-    listPosts({ q, sort: tab, take: PAGE + 1, skip: (page - 1) * PAGE }),
-    getFeatured(3),
-    getTopTags(9),
-    countVisible(),
+    listPosts({ q, sort: tab, take: PAGE + 1, skip: (page - 1) * PAGE, locale }),
+    getFeatured(3, locale),
+    getTopTags(9, locale),
+    countVisible(undefined, locale),
     listSeries(),
   ]);
   const hasMore = posts.length > PAGE;
   const shown = posts.slice(0, PAGE);
 
-  const tabHref = (tb: string) => `/blog${tb === 'latest' ? '' : `?tab=${tb}`}`;
+  const tabHref = (tb: string) => localizeHref(`/blog${tb === 'latest' ? '' : `?tab=${tb}`}`, locale);
   const pageHref = (p: number) => {
     const sp = new URLSearchParams();
     if (q) sp.set('q', q);
     if (tab !== 'latest') sp.set('tab', tab);
     if (p > 1) sp.set('page', String(p));
     const s = sp.toString();
-    return `/blog${s ? `?${s}` : ''}`;
+    return localizeHref(`/blog${s ? `?${s}` : ''}`, locale);
   };
 
   return (
@@ -54,7 +61,7 @@ export default async function BlogHome({ searchParams }: { searchParams: { tab?:
             {t('searchResults')} <span className="text-[#242424]">{q}</span>
           </h1>
         ) : (
-          <nav className="no-scrollbar sticky top-[57px] z-10 -mx-1 flex gap-8 overflow-x-auto border-b border-[#f2f2f2] bg-white px-1 text-[14px]" aria-label="Feed">
+          <nav className="no-scrollbar stick-below-header z-10 -mx-1 flex gap-8 overflow-x-auto border-b border-[#f2f2f2] bg-white px-1 text-[14px]" aria-label="Feed">
             {(['latest', 'popular'] as const).map(tb => (
               <Link
                 key={tb}
@@ -65,7 +72,7 @@ export default async function BlogHome({ searchParams }: { searchParams: { tab?:
               </Link>
             ))}
             {tags.slice(0, 6).map(({ tag }) => (
-              <Link key={tag} href={`/blog/tag/${encodeURIComponent(tag)}`} className="shrink-0 border-b border-transparent py-4 capitalize text-[#6b6b6b] hover:text-[#242424]">
+              <Link key={tag} href={localizeHref(`/blog/tag/${encodeURIComponent(tag)}`, locale)} className="shrink-0 border-b border-transparent py-4 capitalize text-[#6b6b6b] hover:text-[#242424]">
                 {tag}
               </Link>
             ))}
@@ -90,7 +97,8 @@ export default async function BlogHome({ searchParams }: { searchParams: { tab?:
 
       {/* ── Sidebar ──────────────────────────────────────────────────────── */}
       <aside className="hidden w-[328px] shrink-0 border-l border-[#f2f2f2] pl-10 lg:block">
-        <div className="sticky top-[57px] space-y-10 pb-10 pt-10">
+        {/* Taller than the screen on most laptops: it scrolls on its own instead of hiding its end. */}
+        <div className="stick-below-header fit-below-header no-scrollbar space-y-10 overflow-y-auto pb-10 pt-10">
           <section className="rounded-md bg-[#f6f6f6] p-6">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/images/me.png" alt="" className="h-16 w-16 rounded-full object-cover" />

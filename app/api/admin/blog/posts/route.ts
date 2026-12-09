@@ -1,8 +1,11 @@
 // GET /api/admin/blog/posts?status=&q= — list stories for the admin
-// POST /api/admin/blog/posts — create a new draft
+// POST /api/admin/blog/posts { title?, translationOf? } — create a new draft; with translationOf,
+// a draft translation of that story in the other language, starting from a copy of its text.
 import { prisma } from '@/lib/prisma';
 import { err, isAdminRequest, json, readJson, str } from '@/lib/apiUtil';
 import { toEditorPost, uniqueSlug } from '@/lib/blog/admin';
+import { postLocale } from '@/lib/blog/lang';
+import type { Prisma } from '@prisma/client';
 
 export const dynamic = 'force-dynamic';
 
@@ -42,6 +45,39 @@ export async function POST(req: Request) {
   if (!(await isAdminRequest())) return err('Unauthorized', 401);
   const body = await readJson(req);
   const title = str(body?.title, 300);
+
+  const sourceId = str(body?.translationOf, 64);
+  if (sourceId) {
+    const src = await prisma.post.findUnique({ where: { id: sourceId } });
+    if (!src) return err('Story not found', 404);
+    // Translate the original, so every version hangs off the same story.
+    const originalId = src.translationOfId ?? src.id;
+    const language = postLocale(src.language) === 'fr' ? 'en' : 'fr';
+    const taken = await prisma.post.findFirst({ where: { OR: [{ id: originalId }, { translationOfId: originalId }], language }, select: { id: true } });
+    if (taken) return json({ post: { id: taken.id }, existing: true });
+    const post = await prisma.post.create({
+      data: {
+        // A placeholder slug keeps following the (translated) title until publishing.
+        slug: `draft-${Date.now().toString(36)}`,
+        title: src.title,
+        subtitle: src.subtitle,
+        content: (src.content ?? { type: 'doc', content: [{ type: 'paragraph' }] }) as Prisma.InputJsonValue,
+        bodyMd: src.bodyMd,
+        coverUrl: src.coverUrl,
+        coverAlt: src.coverAlt,
+        coverCaption: src.coverCaption,
+        tags: src.tags,
+        wordCount: src.wordCount,
+        readingMinutes: src.readingMinutes,
+        commentsOpen: src.commentsOpen,
+        authorId: src.authorId,
+        language,
+        translationOfId: originalId,
+      },
+    });
+    return json({ post: toEditorPost(post) }, 201);
+  }
+
   const post = await prisma.post.create({
     data: {
       title,

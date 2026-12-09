@@ -1,6 +1,7 @@
 // GET /api/blog/subscribe/confirm?token= — activates a subscriber, then redirects to /blog/subscribe
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { localizeHref } from '@/lib/i18n/config';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,5 +15,6 @@ export async function GET(req: Request) {
       data: { status: 'ACTIVE', confirmedAt: sub.confirmedAt ?? new Date() },
     });
   }
-  return NextResponse.redirect(new URL(`/blog/subscribe?status=${sub ? 'confirmed' : 'invalid'}`, url));
+  const page = localizeHref('/blog/subscribe', sub?.locale === 'fr' ? 'fr' : 'en');
+  return NextResponse.redirect(new URL(`${page}?status=${sub ? 'confirmed' : 'invalid'}`, url));
 }

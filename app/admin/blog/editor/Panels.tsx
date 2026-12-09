@@ -1,8 +1,8 @@
 'use client';
 // Publish dialog (Medium "story preview"), story settings drawer and revision history drawer.
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X, ImagePlus, Loader2, Calendar, Send, RotateCcw, Trash2, Archive, EyeOff, Plus, History } from 'lucide-react';
+import { X, ImagePlus, Loader2, Calendar, Send, RotateCcw, Trash2, Archive, EyeOff, Plus, History, Languages, ExternalLink } from 'lucide-react';
 import type { EditorPost } from '@/lib/blog/admin';
 import { slugify } from '@/lib/blog/doc';
 import { useEditorMedia } from './media';
@@ -110,7 +110,7 @@ function TagInput({ value, onChange, suggestions }: { value: string[]; onChange:
 // ─── Publish dialog ──────────────────────────────────────────────────────────
 
 export function PublishDialog({ post, patch, onClose, fallbackCover, tagSuggestions, subscriberCount }: {
-  post: EditorPost; patch: Patch; onClose: () => void; fallbackCover?: string; tagSuggestions: string[]; subscriberCount: number | null;
+  post: EditorPost; patch: Patch; onClose: () => void; fallbackCover?: string; tagSuggestions: string[]; subscriberCount: { en: number; fr: number } | null;
 }) {
   const env = useEditorEnv();
   const live = post.status === 'PUBLISHED';
@@ -123,6 +123,13 @@ export function PublishDialog({ post, patch, onClose, fallbackCover, tagSuggesti
   const [tags, setTags] = useState(post.tags);
   const [cover, setCover] = useState(post.coverUrl);
   const [notify, setNotify] = useState(env.role === 'admin' && !post.newsletterSentAt && !live);
+  // Subscribers who signed up in the story's language get it; the others only if asked.
+  const storyLang = post.language === 'fr' ? 'fr' : 'en';
+  const otherLang = storyLang === 'fr' ? 'en' : 'fr';
+  const bilingual = post.language === 'both';
+  const [everyone, setEveryone] = useState(false);
+  const audience = subscriberCount === null ? null
+    : bilingual || everyone ? subscriberCount.en + subscriberCount.fr : subscriberCount[storyLang];
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -136,7 +143,7 @@ export function PublishDialog({ post, patch, onClose, fallbackCover, tagSuggesti
       : await patch({ ...base, status: 'PUBLISHED' }, true);
     if (!ok) { setBusy(false); setError('Could not publish, check the error in the top bar.'); return; }
     if (notify && mode === 'now') {
-      const res = await fetch(`/api/admin/blog/posts/${post.id}/newsletter`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      const res = await fetch(`/api/admin/blog/posts/${post.id}/newsletter`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ audience: everyone ? 'all' : 'language' }) });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) alert(`Published, but the newsletter was not sent: ${d.error ?? res.status}`);
       else if (d.failed) alert(`Newsletter: ${d.sent} sent, ${d.failed} failed (is Mailgun configured?)`);
@@ -199,8 +206,17 @@ export function PublishDialog({ post, patch, onClose, fallbackCover, tagSuggesti
               <span className="text-[14px] text-[#242424]">
                 Email this story to subscribers
                 <span className="block text-[12px] text-[#9b9b9b]">
-                  {subscriberCount === null ? 'Loading audience…' : `${subscriberCount} active subscriber${subscriberCount === 1 ? '' : 's'}`}
+                  {audience === null ? 'Loading audience…' : `${audience} active subscriber${audience === 1 ? '' : 's'}${bilingual || everyone ? '' : ` who read in ${storyLang === 'fr' ? 'French' : 'English'}`}`}
                 </span>
+              </span>
+            </label>
+          )}
+          {env.role === 'admin' && !post.newsletterSentAt && mode === 'now' && notify && !bilingual && !!subscriberCount?.[otherLang] && (
+            <label className="mt-2 flex cursor-pointer items-start gap-3 px-3 text-[13px] text-[#242424]">
+              <input type="checkbox" checked={everyone} onChange={e => setEveryone(e.target.checked)} className="mt-0.5 h-4 w-4 accent-[#1a8917]" />
+              <span>
+                Also send to the {subscriberCount[otherLang]} who read in {otherLang === 'fr' ? 'French' : 'English'}
+                <span className="block text-[12px] text-[#9b9b9b]">They get the email in their language, linking to their version of the story if it’s published.</span>
               </span>
             </label>
           )}
@@ -344,12 +360,15 @@ export function SettingsDrawer({ post, patch, onClose, onDeleted, fallbackCover,
               <span className="text-[14px] text-[#242424]">{title}<span className="block text-[12px] text-[#9b9b9b]">{desc}</span></span>
             </label>
           ))}
-          <div className="flex items-center gap-3">
-            <span className="text-[14px] text-[#242424]">Language</span>
-            <select value={post.language} onChange={e => patch({ language: e.target.value })} className={`${input} w-auto`}>
-              <option value="en">English</option><option value="fr">Français</option><option value="both">Both</option>
-            </select>
-          </div>
+        </section>
+
+        <section>
+          <label className={label} htmlFor="st-lang">Language</label>
+          <select id="st-lang" value={post.language} onChange={e => patch({ language: e.target.value })} className={input}>
+            <option value="en">English</option><option value="fr">Français</option><option value="both">Both (bilingual text)</option>
+          </select>
+          <p className={help}>English stories live at /blog, French ones at /fr/blog. Each feed lists its own language first.</p>
+          {isAdmin && post.language !== 'both' && <TranslationsPanel post={post} patch={patch} />}
         </section>
 
         <section className="space-y-2 border-t border-[#f2f2f2] pt-6">
@@ -377,6 +396,87 @@ export function SettingsDrawer({ post, patch, onClose, onDeleted, fallbackCover,
         </section>
       </div>
     </Overlay>
+  );
+}
+
+// ─── Translations ────────────────────────────────────────────────────────────
+
+type Version = { id: string; title: string; slug: string; language: string; status: string };
+const LANG_NAME: Record<string, string> = { en: 'English', fr: 'French', both: 'Bilingual' };
+const langOf = (l: string) => (l === 'fr' ? 'fr' : 'en');
+
+/** Link this story to its version in the other language, or start that version. Admin only. */
+function TranslationsPanel({ post, patch }: { post: EditorPost; patch: Patch }) {
+  const [data, setData] = useState<{ original: Version | null; versions: Version[]; candidates: Version[] } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const load = useCallback(() => {
+    fetch(`/api/admin/blog/posts/${post.id}/translations`).then(r => r.json())
+      .then(d => setData({ original: d.original ?? null, versions: d.versions ?? [], candidates: d.candidates ?? [] }))
+      .catch(() => setData({ original: null, versions: [], candidates: [] }));
+  }, [post.id]);
+  useEffect(() => { load(); }, [load, post.translationOfId, post.language]);
+
+  const other = langOf(post.language) === 'fr' ? 'en' : 'fr';
+  const hasOther = !!data?.versions.some(v => langOf(v.language) === other);
+
+  const link = async (id: string | null) => {
+    setError('');
+    if (!(await patch({ translationOfId: id }, true))) setError('Not linked, see the message in the top bar.');
+    load();
+  };
+  const translate = async () => {
+    setBusy(true);
+    setError('');
+    const res = await fetch('/api/admin/blog/posts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ translationOf: post.id }) });
+    const d = await res.json().catch(() => ({}));
+    setBusy(false);
+    if (!res.ok) { setError(d.error ?? 'Could not create the translation.'); return; }
+    window.open(`/admin/blog/${d.post.id}`, '_blank', 'noopener');
+    load();
+  };
+
+  if (!data) return <p className={`${help} mt-3`}>Loading translations…</p>;
+
+  return (
+    <div className="mt-4 rounded-md border border-[#f2f2f2] p-3">
+      <p className="flex items-center gap-2 text-[13px] font-medium text-[#242424]"><Languages className="h-4 w-4 text-[#6b6b6b]" /> Translations</p>
+      {data.versions.length > 0 ? (
+        <ul className="mt-2 space-y-1.5">
+          {data.versions.map(v => (
+            <li key={v.id} className="flex items-center gap-2 text-[13px]">
+              <span className="shrink-0 rounded bg-[#f2f2f2] px-1.5 py-0.5 text-[11px] uppercase text-[#6b6b6b]">{langOf(v.language)}</span>
+              <a href={`/admin/blog/${v.id}`} target="_blank" rel="noopener noreferrer" className="min-w-0 flex-1 truncate text-[#242424] hover:underline">
+                {v.title || 'Untitled story'}
+              </a>
+              <span className="shrink-0 text-[12px] text-[#9b9b9b]">{v.id === data.original?.id ? 'Original' : v.status.toLowerCase()}</span>
+              <ExternalLink className="h-3.5 w-3.5 shrink-0 text-[#9b9b9b]" aria-hidden />
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className={help}>Not linked to a story in {LANG_NAME[other]} yet.</p>
+      )}
+
+      {post.translationOfId && (
+        <button type="button" onClick={() => link(null)} className="mt-2 text-[12px] text-[#c94a4a] hover:underline">Unlink from the original</button>
+      )}
+
+      {!post.translationOfId && data.versions.length === 0 && data.candidates.length > 0 && (
+        <select value="" onChange={e => e.target.value && link(e.target.value)} className={`${input} mt-3`} aria-label="Translation of">
+          <option value="">This story is a translation of…</option>
+          {data.candidates.map(c => <option key={c.id} value={c.id}>{c.title || 'Untitled story'}{c.status !== 'PUBLISHED' ? ` (${c.status.toLowerCase()})` : ''}</option>)}
+        </select>
+      )}
+
+      {!post.translationOfId && !hasOther && (
+        <button type="button" onClick={translate} disabled={busy} className="mt-3 flex items-center gap-2 rounded-full border border-[#e6e6e6] px-3 py-1.5 text-[13px] text-[#242424] hover:border-[#242424] disabled:opacity-60">
+          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />} Translate into {LANG_NAME[other]}
+        </button>
+      )}
+      {error && <p className="mt-2 text-[12px] text-[#c94a4a]">{error}</p>}
+      <p className={help}>Readers get a “Read in {LANG_NAME[other]}” link, and search engines see the two as one story.{!post.translationOfId && !hasOther ? ' Translating opens a draft copy in a new tab.' : ''}</p>
+    </div>
   );
 }
 

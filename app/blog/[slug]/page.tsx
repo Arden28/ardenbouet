@@ -10,7 +10,9 @@ import { mdToSafeHtml } from '@/lib/mardown';
 import { blogT, fmtDate } from '@/lib/blog/strings';
 import { collectHeadings, isDoc, type PMNode } from '@/lib/blog/doc';
 import { StoryBody } from '@/lib/blog/render';
-import { effectiveDate, getPostBySlug, getRelated, resolveEmbedsForDoc } from '@/lib/blog/queries';
+import { effectiveDate, getPostBySlug, getRelated, resolveEmbedsForDoc, type StoryVersion } from '@/lib/blog/queries';
+import { postLocale, readableIn, storyPath } from '@/lib/blog/lang';
+import { Languages } from 'lucide-react';
 import { GridCard } from '../_components/PostList';
 import { SubscribeForm } from '../_components/SubscribeForm';
 import { HighlightLayer, StoryActionBar, StoryProvider, TocRail } from './StoryClient';
@@ -25,21 +27,39 @@ async function load(slug: string) {
   return { post, isAdmin };
 }
 
+/** hreflang map: this story and each of its language versions, at their own URLs. */
+function languageLinks(post: { slug: string; language: string }, versions: StoryVersion[]) {
+  const links: Record<string, string> = {};
+  for (const v of [post, ...versions]) {
+    const l = postLocale(v.language);
+    if (!links[l]) links[l] = SITE_URL + storyPath(v.slug, v.language);
+  }
+  links['x-default'] = links.en ?? links[postLocale(post.language)];
+  return links;
+}
+
 export async function generateMetadata({ params }: { params: { slug: string } }): Promise<Metadata> {
   const { post } = await load(params.slug);
   if (!post) return {};
   const title = post.seoTitle || post.title;
   const description = post.seoDescription || post.subtitle || post.excerpt;
-  const url = `${SITE_URL}/blog/${post.slug}`;
+  // The story's own language decides its canonical URL, whatever locale it was opened in.
+  const url = SITE_URL + storyPath(post.slug, post.language);
+  const ogLocale = (l: string) => (l === 'fr' ? 'fr_FR' : 'en_US');
   return {
     title: `${title} · ${post.author?.name ?? 'Arden BOUET'}`,
     description,
-    alternates: { canonical: post.canonicalUrl || url },
+    alternates: {
+      canonical: post.canonicalUrl || url,
+      ...(post.versions.length ? { languages: languageLinks(post, post.versions) } : {}),
+    },
     openGraph: {
       type: 'article',
       title,
       description,
       url,
+      locale: ogLocale(postLocale(post.language)),
+      ...(post.versions.length ? { alternateLocale: post.versions.map(v => ogLocale(postLocale(v.language))) } : {}),
       publishedTime: post.publishedAt?.toISOString(),
       modifiedTime: post.updatedAt.toISOString(),
       authors: [post.author?.name ?? 'Arden BOUET'],
@@ -55,14 +75,23 @@ export default async function StoryPage({ params }: { params: { slug: string } }
   if (!post) {
     // Slugs can change after publishing; fall back to a legacy note id.
     const legacy = await prisma.post.findFirst({ where: { legacyNoteId: params.slug }, select: { slug: true } });
-    if (legacy) permanentRedirect(`/blog/${legacy.slug}`);
+    if (legacy) permanentRedirect(lhref(`/blog/${legacy.slug}`));
     notFound();
   }
 
   const locale = getLocale();
   const t = blogT(locale);
   const doc = isDoc(post.content) ? (post.content as PMNode) : null;
-  const [embeds, related] = await Promise.all([resolveEmbedsForDoc(doc), getRelated(post.id, post.tags, 4)]);
+  const [embeds, related] = await Promise.all([
+    resolveEmbedsForDoc(doc),
+    getRelated(post.id, post.tags, 4, { locale, excludeIds: post.versions.map(v => v.id) }),
+  ]);
+  // The text's own language, for screen readers, hyphenation and search engines (the page's
+  // <html lang> follows the interface). Bilingual stories leave it to the page.
+  const textLang = post.language === 'both' ? undefined : post.language;
+  // A version in the reader's language gets a banner when this one isn't in it; otherwise
+  // each version is a quiet "Read in …" link.
+  const ownVersion = readableIn(post.language, locale) ? null : post.versions.find(v => readableIn(v.language, locale)) ?? null;
   const responses = await prisma.comment.count({ where: { postId: post.id, status: 'VISIBLE' } });
   const toc = doc ? collectHeadings(doc) : [];
   const published = effectiveDate(post);
@@ -87,7 +116,8 @@ export default async function StoryPage({ params }: { params: { slug: string } }
     datePublished: published?.toISOString(),
     dateModified: post.updatedAt.toISOString(),
     author: { '@type': 'Person', name: authorName, url: SITE_URL + authorHref },
-    mainEntityOfPage: url,
+    mainEntityOfPage: SITE_URL + storyPath(post.slug, post.language),
+    inLanguage: post.language === 'both' ? ['en', 'fr'] : post.language,
     keywords: post.tags.join(', '),
     wordCount: post.wordCount || undefined,
   };
@@ -117,11 +147,20 @@ export default async function StoryPage({ params }: { params: { slug: string } }
               <span className="shrink-0 text-[13px] text-[#9b9b9b] group-hover:text-[#242424]">{t('viewSeries')} →</span>
             </Link>
           )}
-          <h1 className="text-[32px] font-bold leading-[40px] tracking-[-0.016em] text-[#242424] sm:text-[42px] sm:leading-[52px]">
+          {ownVersion && (
+            <p className="mb-7 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-[#f3faf3] px-4 py-3 text-[14px] text-[#242424]">
+              <Languages className="h-4 w-4 shrink-0 text-[#1a8917]" aria-hidden />
+              <span className="min-w-0 flex-1">{t('translationAvailable', { lang: t(`langName_${locale}`) })}</span>
+              <TranslationLink version={ownVersion} className="font-medium text-[#1a8917] hover:text-[#156d12]">
+                {t('readIn', { lang: t(`langName_${locale}`) })} →
+              </TranslationLink>
+            </p>
+          )}
+          <h1 lang={textLang} className="text-[32px] font-bold leading-[40px] tracking-[-0.016em] text-[#242424] sm:text-[42px] sm:leading-[52px]">
             {post.title}
           </h1>
           {post.subtitle && (
-            <p className="mt-3 text-[20px] leading-[28px] text-[#6b6b6b] sm:text-[22px]">{post.subtitle}</p>
+            <p lang={textLang} className="mt-3 text-[20px] leading-[28px] text-[#6b6b6b] sm:text-[22px]">{post.subtitle}</p>
           )}
 
           <div className="mt-8 flex items-center gap-3">
@@ -140,6 +179,20 @@ export default async function StoryPage({ params }: { params: { slug: string } }
             </div>
           </div>
 
+          {post.versions.some(v => v !== ownVersion) && (
+            <p className="mt-5 flex flex-wrap gap-2">
+              {post.versions.filter(v => v !== ownVersion).map(v => {
+                const l = postLocale(v.language);
+                return (
+                  <TranslationLink key={v.id} version={v} className="inline-flex items-center gap-1.5 rounded-full border border-[#e6e6e6] px-3 py-1.5 text-[13px] text-[#242424] hover:border-[#242424]">
+                    <Languages className="h-3.5 w-3.5 text-[#6b6b6b]" aria-hidden />
+                    {t('readIn', { lang: t(`langName_${l}`) })}
+                  </TranslationLink>
+                );
+              })}
+            </p>
+          )}
+
           <div className="mt-8">
             <StoryActionBar position="top" />
           </div>
@@ -154,7 +207,7 @@ export default async function StoryPage({ params }: { params: { slug: string } }
         )}
 
         <HighlightLayer>
-          <article className="story mt-10">
+          <article lang={textLang} className="story mt-10">
             {doc ? (
               <StoryBody doc={doc} embeds={embeds} />
             ) : (
@@ -264,5 +317,22 @@ export default async function StoryPage({ params }: { params: { slug: string } }
         </section>
       )}
     </StoryProvider>
+  );
+}
+
+/**
+ * A link to another language version of the story, at its own URL (which also switches the
+ * interface language). `data-translation-for` lets the header's language switcher land on
+ * the translation instead of the same story under the other locale.
+ */
+function TranslationLink({ version, className, children }: { version: StoryVersion; className?: string; children: React.ReactNode }) {
+  const l = postLocale(version.language);
+  // `?lang=en` stops the middleware sending a French-cookie reader back to /fr.
+  const href = storyPath(version.slug, version.language) + (l === 'en' ? '?lang=en' : '');
+  // A plain <a>: switching language needs a full load so the root layout re-renders in it.
+  return (
+    <a href={href} hrefLang={l} data-translation-for={l} className={className}>
+      {children}
+    </a>
   );
 }

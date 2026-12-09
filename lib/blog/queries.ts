@@ -6,6 +6,7 @@ import type { ContentBundle } from '@/app/admin/types';
 import { collectContentRefs, firstImage, type ContentRef, type PMNode, isDoc } from './doc';
 import { periodLabel } from '@/lib/experienceDates';
 import { uiT } from '@/lib/i18n/ui';
+import type { Locale } from '@/lib/i18n/config';
 
 export type PostCard = {
   id: string;
@@ -22,6 +23,8 @@ export type PostCard = {
   responses: number;
   seriesTitle: string | null;
   seriesSlug: string | null;
+  /** 'en' | 'fr' | 'both' */
+  language: string;
   /** null = the site owner */
   author: { name: string; handle: string | null; image: string | null } | null;
 };
@@ -37,10 +40,40 @@ export function visibleWhere(): Prisma.PostWhereInput {
   };
 }
 
+/** Same rule as visibleWhere(), for a row already loaded. */
+export function isVisiblePost(p: { status: string; publishedAt: Date | null; scheduledAt: Date | null }, now = new Date()): boolean {
+  if (p.status === 'PUBLISHED') return !p.publishedAt || p.publishedAt <= now;
+  return p.status === 'SCHEDULED' && !!p.scheduledAt && p.scheduledAt <= now;
+}
+
+/**
+ * Stories for readers of `locale`: those written in it (or bilingual), plus stories in the
+ * other language that have no visible translation in it yet. A translated story therefore
+ * shows once per feed, in the reader's language, and nothing disappears from either feed
+ * just because it was only written once.
+ */
+export function languageWhere(locale: Locale): Prisma.PostWhereInput {
+  const mine: Prisma.PostWhereInput = { language: { in: [locale, 'both'] } };
+  const visibleMine: Prisma.PostWhereInput = { AND: [visibleWhere(), mine] };
+  return {
+    OR: [
+      mine,
+      {
+        AND: [
+          { translations: { none: visibleMine } },
+          { OR: [{ translationOfId: null }, { translationOf: { is: { NOT: visibleMine } } }] },
+          // A sibling translation (same original) in this locale also counts.
+          { OR: [{ translationOfId: null }, { translationOf: { is: { translations: { none: visibleMine } } } }] },
+        ],
+      },
+    ],
+  };
+}
+
 const cardSelect = {
   id: true, slug: true, title: true, subtitle: true, excerpt: true, coverUrl: true,
   publishedAt: true, scheduledAt: true, status: true, readingMinutes: true, tags: true,
-  featured: true, content: true,
+  featured: true, content: true, language: true,
   series: { select: { title: true, slug: true } },
   author: { select: { name: true, handle: true, image: true } },
   _count: { select: { comments: { where: { status: 'VISIBLE' as const } } } },
@@ -79,6 +112,7 @@ async function toCards(rows: CardRow[]): Promise<PostCard[]> {
     responses: r._count.comments,
     seriesTitle: r.series?.title ?? null,
     seriesSlug: r.series?.slug ?? null,
+    language: r.language,
     author: r.author ?? null,
   }));
 }
@@ -91,9 +125,12 @@ export async function listPosts(opts: {
   skip?: number;
   excludeIds?: string[];
   authorId?: string;
+  /** Prefer stories in this language (see languageWhere). Omit for every language. */
+  locale?: Locale;
 } = {}): Promise<PostCard[]> {
-  const { tag, q, sort = 'latest', take = 20, skip = 0, excludeIds, authorId } = opts;
+  const { tag, q, sort = 'latest', take = 20, skip = 0, excludeIds, authorId, locale } = opts;
   const and: Prisma.PostWhereInput[] = [visibleWhere()];
+  if (locale) and.push(languageWhere(locale));
   if (authorId) and.push({ authorId });
   if (tag) and.push({ tags: { has: tag } });
   if (excludeIds?.length) and.push({ id: { notIn: excludeIds } });
@@ -136,9 +173,9 @@ export async function listPosts(opts: {
   return toCards(rows);
 }
 
-export async function getFeatured(take = 3): Promise<PostCard[]> {
+export async function getFeatured(take = 3, locale?: Locale): Promise<PostCard[]> {
   const rows = await prisma.post.findMany({
-    where: { AND: [visibleWhere(), { featured: true }] },
+    where: { AND: [visibleWhere(), { featured: true }, ...(locale ? [languageWhere(locale)] : [])] },
     select: cardSelect,
     orderBy: { publishedAt: 'desc' },
     take,
@@ -146,8 +183,8 @@ export async function getFeatured(take = 3): Promise<PostCard[]> {
   return toCards(rows);
 }
 
-export async function getTopTags(limit = 12): Promise<{ tag: string; count: number }[]> {
-  const rows = await prisma.post.findMany({ where: visibleWhere(), select: { tags: true } });
+export async function getTopTags(limit = 12, locale?: Locale): Promise<{ tag: string; count: number }[]> {
+  const rows = await prisma.post.findMany({ where: { AND: [visibleWhere(), ...(locale ? [languageWhere(locale)] : [])] }, select: { tags: true } });
   const counts = new Map<string, number>();
   for (const r of rows) for (const t of r.tags) if (t) counts.set(t, (counts.get(t) ?? 0) + 1);
   return Array.from(counts, ([tag, count]) => ({ tag, count }))
@@ -155,15 +192,23 @@ export async function getTopTags(limit = 12): Promise<{ tag: string; count: numb
     .slice(0, limit);
 }
 
-export async function countVisible(tag?: string): Promise<number> {
-  return prisma.post.count({ where: { AND: [visibleWhere(), ...(tag ? [{ tags: { has: tag } }] : [])] } });
+export async function countVisible(tag?: string, locale?: Locale): Promise<number> {
+  return prisma.post.count({
+    where: { AND: [visibleWhere(), ...(tag ? [{ tags: { has: tag } }] : []), ...(locale ? [languageWhere(locale)] : [])] },
+  });
 }
+
+const versionSelect = { id: true, slug: true, title: true, language: true, status: true, publishedAt: true, scheduledAt: true } as const;
+
+export type StoryVersion = { id: string; slug: string; title: string; language: string };
 
 export async function getPostBySlug(slug: string, { includeDrafts = false } = {}) {
   const post = await prisma.post.findUnique({
     where: { slug },
     include: {
       author: { select: { id: true, name: true, handle: true, image: true, bio: true, stripeChargesEnabled: true } },
+      translationOf: { select: { ...versionSelect, translations: { select: versionSelect } } },
+      translations: { select: versionSelect },
       series: {
         include: {
           posts: {
@@ -180,13 +225,25 @@ export async function getPostBySlug(slug: string, { includeDrafts = false } = {}
     const visible = await prisma.post.count({ where: { AND: [{ id: post.id }, visibleWhere()] } });
     if (!visible) return null;
   }
-  return post;
+  // Every other visible language version of this story: its original, the original's other
+  // translations, and its own translations.
+  const now = new Date();
+  const seen = new Set([post.id]);
+  const versions: StoryVersion[] = [];
+  for (const v of [post.translationOf, ...(post.translationOf?.translations ?? []), ...post.translations]) {
+    if (!v || seen.has(v.id) || !isVisiblePost(v, now)) continue;
+    seen.add(v.id);
+    versions.push({ id: v.id, slug: v.slug, title: v.title, language: v.language });
+  }
+  return { ...post, versions };
 }
 
-export async function getRelated(postId: string, tags: string[], take = 4): Promise<PostCard[]> {
+export async function getRelated(postId: string, tags: string[], take = 4, opts: { locale?: Locale; excludeIds?: string[] } = {}): Promise<PostCard[]> {
+  const skip = [postId, ...(opts.excludeIds ?? [])];
+  const lang = opts.locale ? [languageWhere(opts.locale)] : [];
   const related = tags.length
     ? await prisma.post.findMany({
-        where: { AND: [visibleWhere(), { id: { not: postId } }, { tags: { hasSome: tags } }] },
+        where: { AND: [visibleWhere(), ...lang, { id: { notIn: skip } }, { tags: { hasSome: tags } }] },
         select: cardSelect,
         orderBy: { publishedAt: 'desc' },
         take,
@@ -194,7 +251,7 @@ export async function getRelated(postId: string, tags: string[], take = 4): Prom
     : [];
   if (related.length < take) {
     const fill = await prisma.post.findMany({
-      where: { AND: [visibleWhere(), { id: { notIn: [postId, ...related.map(r => r.id)] } }] },
+      where: { AND: [visibleWhere(), ...lang, { id: { notIn: [...skip, ...related.map(r => r.id)] } }] },
       select: cardSelect,
       orderBy: { publishedAt: 'desc' },
       take: take - related.length,

@@ -1,5 +1,7 @@
 import { MetadataRoute } from 'next'
 import { prisma } from '@/lib/prisma'
+import { visibleWhere } from '@/lib/blog/queries'
+import { postLocale, storyPath } from '@/lib/blog/lang'
 
 const BASE_URL = 'https://arden-bouet.me'
 
@@ -66,29 +68,39 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   let postRoutes: MetadataRoute.Sitemap = []
   try {
     const posts = await prisma.post.findMany({
-      where: { status: 'PUBLISHED' },
+      where: { AND: [visibleWhere(), { canonicalUrl: null }] },
       select: {
+        id: true,
         slug: true,
         updatedAt: true,
         publishedAt: true,
         language: true,
+        translationOfId: true,
       },
       orderBy: { publishedAt: 'desc' },
     })
 
-    postRoutes = posts.map((post) => {
-      const lastMod = new Date(post.publishedAt ?? post.updatedAt)
-      // Prefer the language-specific path; fall back to both for safety
-      const path =
-        post.language === 'fr'
-          ? `/fr/blog/${post.slug}`
-          : `/blog/${post.slug}`
+    // Translations of one story share a group (the original's id), listed as hreflang alternates.
+    const groups = new Map<string, typeof posts>()
+    for (const p of posts) {
+      const key = p.translationOfId ?? p.id
+      groups.set(key, [...(groups.get(key) ?? []), p])
+    }
 
+    postRoutes = posts.map((post) => {
+      const group = groups.get(post.translationOfId ?? post.id) ?? []
+      const languages: Record<string, string> = {}
+      for (const v of group) {
+        const l = postLocale(v.language)
+        if (!languages[l]) languages[l] = `${BASE_URL}${storyPath(v.slug, v.language)}`
+      }
       return {
-        url: `${BASE_URL}${path}`,
-        lastModified: lastMod,
+        // Each story is listed once, at its own language's URL (its canonical).
+        url: `${BASE_URL}${storyPath(post.slug, post.language)}`,
+        lastModified: post.updatedAt,
         changeFrequency: 'monthly' as const,
         priority: 0.7,
+        ...(group.length > 1 ? { alternates: { languages } } : {}),
       }
     })
   } catch (e) {

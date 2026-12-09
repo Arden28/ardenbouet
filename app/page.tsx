@@ -31,7 +31,7 @@ export default async function Home() {
   const locale = getLocale();
   const t = getT(locale);
   const ui = uiT(locale);
-  const [bundle, posts] = await Promise.all([getContentBundle(), listPosts({ take: 3 })]);
+  const [bundle, posts] = await Promise.all([getContentBundle(), listPosts({ take: 3, locale })]);
 
   const focus = [0, 1, 2, 3].map(i => t(`hero.specialism${i}`)).filter(s => !s.startsWith('hero.'));
   const tagLabels: Record<string, string> = {

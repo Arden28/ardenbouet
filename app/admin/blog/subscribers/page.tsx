@@ -5,7 +5,7 @@ import { Download, Loader2, Search, Trash2 } from 'lucide-react';
 import { AdminShell } from '@/components/admin/AdminShell';
 import '@/app/blog/story.css';
 
-type Sub = { id: string; email: string; status: 'PENDING' | 'ACTIVE' | 'UNSUBSCRIBED'; createdAt: string; confirmedAt: string | null; source: string | null };
+type Sub = { id: string; email: string; status: 'PENDING' | 'ACTIVE' | 'UNSUBSCRIBED'; createdAt: string; confirmedAt: string | null; source: string | null; locale: string };
 
 const CHIP = { ACTIVE: 'bg-[#eef7ee] text-[#1a8917]', PENDING: 'bg-[#fdf6e7] text-[#7a5a00]', UNSUBSCRIBED: 'bg-[#f2f2f2] text-[#9b9b9b]' };
 
@@ -55,15 +55,16 @@ export default function SubscribersPage() {
         <div className="mt-4 overflow-x-auto rounded-xl border border-[#f2f2f2] bg-white">
           <table className="w-full text-left text-[14px]">
             <thead className="border-b border-[#f2f2f2] text-[12px] uppercase tracking-[0.04em] text-[#9b9b9b]">
-              <tr><th className="px-4 py-3 font-medium">Email</th><th className="px-4 py-3 font-medium">Status</th><th className="px-4 py-3 font-medium">Joined</th><th className="px-4 py-3 font-medium">Source</th><th /></tr>
+              <tr><th className="px-4 py-3 font-medium">Email</th><th className="px-4 py-3 font-medium">Status</th><th className="px-4 py-3 font-medium">Language</th><th className="px-4 py-3 font-medium">Joined</th><th className="px-4 py-3 font-medium">Source</th><th /></tr>
             </thead>
             <tbody>
-              {subs === null && <tr><td colSpan={5} className="py-12 text-center"><Loader2 className="mx-auto h-5 w-5 animate-spin text-[#9b9b9b]" /></td></tr>}
-              {subs && shown.length === 0 && <tr><td colSpan={5} className="py-12 text-center text-[#9b9b9b]">No subscribers yet.</td></tr>}
+              {subs === null && <tr><td colSpan={6} className="py-12 text-center"><Loader2 className="mx-auto h-5 w-5 animate-spin text-[#9b9b9b]" /></td></tr>}
+              {subs && shown.length === 0 && <tr><td colSpan={6} className="py-12 text-center text-[#9b9b9b]">No subscribers yet.</td></tr>}
               {shown.map(s => (
                 <tr key={s.id} className="border-b border-[#f9f9f9] last:border-0">
                   <td className="px-4 py-3 text-[#242424]">{s.email}</td>
                   <td className="px-4 py-3"><span className={`rounded-full px-2 py-0.5 text-[12px] ${CHIP[s.status]}`}>{s.status.toLowerCase()}</span></td>
+                  <td className="px-4 py-3 uppercase text-[#6b6b6b]">{s.locale}</td>
                   <td className="px-4 py-3 text-[#6b6b6b]">{new Date(s.confirmedAt ?? s.createdAt).toLocaleDateString()}</td>
                   <td className="px-4 py-3 text-[#9b9b9b]">{s.source ?? ''}</td>
                   <td className="px-4 py-3 text-right">

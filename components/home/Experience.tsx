@@ -19,7 +19,7 @@ export function Experience({ items }: { items: ExpItem[] }) {
   return (
     <section id="experience" aria-labelledby="exp-title" className="scroll-mt-20 border-t border-[#f2f2f2] bg-[#fafafa]">
       <div className="mx-auto grid max-w-[1192px] gap-10 px-6 py-16 lg:grid-cols-[320px_minmax(0,1fr)] lg:gap-20 lg:py-24">
-        <div className="lg:sticky lg:top-24 lg:self-start">
+        <div className="lg-stick-below-header lg:self-start">
           <h2 id="exp-title" className="font-story text-[40px] leading-[1.1] tracking-[-0.02em] text-[#242424] sm:text-[48px]">{ui('home.exp.title')}</h2>
           <p className="mt-3 text-[16px] leading-[26px] text-[#6b6b6b]">{ui('home.exp.sub')}</p>
           <a href={OWNER.resume} target="_blank" rel="noopener noreferrer" className="mt-6 inline-flex items-center gap-2 rounded-full border border-[#242424] px-4 py-2 text-[14px] text-[#242424] transition-colors hover:bg-[#242424] hover:text-white">

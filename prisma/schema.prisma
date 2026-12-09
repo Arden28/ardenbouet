@@ -588,4 +588,6 @@ model Subscriber {
   status      SubscriberStatus @default(PENDING)
   token       String           @unique
   source      String?
+  /// Language the reader signed up in ('en' | 'fr'): which stories and email copy they get.
+  locale      String           @default("en")
 }

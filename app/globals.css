@@ -603,7 +603,7 @@ body {
 
 /* Extra bottom breathing room on the whole section (already set in component),
    but this ensures nested content never feels cramped */
-#contact { scroll-margin-top: 96px; } /* nicer anchor jump */
+
 
 /* Reverse marquee for the second line */
 .animate-marquee-reverse { animation: marquee 26s linear infinite reverse; }
@@ -808,4 +808,15 @@ input:autofill, textarea:autofill, select:autofill { color: #242424; }
 }
 .prose-legal strong {
   font-weight: 600;
+}
+/* ── Sticky header offset ───────────────────────────────────────────────────
+   SiteHeader sets --header-offset to its visible height (60px, or 0 while hidden on
+   scroll). Anything that sticks below it uses .stick-below-header (or the variable), and
+   anchor jumps leave room for it. */
+:root { --header-offset: 60px; }
+html { scroll-padding-top: calc(var(--header-offset) + 16px); }
+.stick-below-header { position: sticky; top: var(--header-offset); transition: top 300ms; }
+.fit-below-header { max-height: calc(100vh - var(--header-offset)); }
+@media (min-width: 1024px) {
+  .lg-stick-below-header { position: sticky; top: calc(var(--header-offset) + 24px); transition: top 300ms; }
 }

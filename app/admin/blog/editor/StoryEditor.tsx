@@ -103,7 +103,7 @@ export default function StoryEditor({ id, media = adminMedia, env = ADMIN_ENV }:
   const [panel, setPanel] = useState<null | 'publish' | 'settings' | 'history' | 'shortcuts'>(null);
   const [menu, setMenu] = useState(false);
   const [tagSuggestions, setTagSuggestions] = useState<string[]>([]);
-  const [subscriberCount, setSubscriberCount] = useState<number | null>(null);
+  const [subscriberCount, setSubscriberCount] = useState<{ en: number; fr: number } | null>(null);
 
   const onSaved = useCallback((server: EditorPost) => {
     setPost(cur => {
@@ -134,8 +134,9 @@ export default function StoryEditor({ id, media = adminMedia, env = ADMIN_ENV }:
       setTagSuggestions(Array.from(counts).sort((a, b) => b[1] - a[1]).map(([t]) => t));
     }).catch(() => {});
     if (env.role === 'admin') fetch('/api/admin/blog/subscribers').then(r => r.json()).then(d => {
-      setSubscriberCount((d.subscribers ?? []).filter((s: { status: string }) => s.status === 'ACTIVE').length);
-    }).catch(() => setSubscriberCount(0));
+      const active = (d.subscribers ?? []).filter((s: { status: string }) => s.status === 'ACTIVE') as { locale?: string }[];
+      setSubscriberCount({ fr: active.filter(s => s.locale === 'fr').length, en: active.filter(s => s.locale !== 'fr').length });
+    }).catch(() => setSubscriberCount({ en: 0, fr: 0 }));
     loadEmbeddables();
   }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
 
